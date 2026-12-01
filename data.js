@@ -1,6 +1,6 @@
 window.BENCHMARK_DATA = {
   "lastUpdate": 1796166849448,
-  "repoUrl": "https://github.com/cplieger/ci",
+  "repoUrl": "https://github.com/cplieger/langtag",
   "entries": {
     "Benchmark": [
       {
@@ -6267,10 +6267,10 @@ window.BENCHMARK_DATA = {
             "username": "web-flow",
             "email": "noreply@github.com"
           },
-          "id": "4df9f5ca9ba20dac638a228f854196891cb50a91",
-          "message": "chore(deps): update cplieger/ci digest to c135e35 (#1284)\n\nCo-authored-by: tribble-trouble[bot] <338123824+tribble-trouble[bot]@users.noreply.github.com>",
-          "timestamp": "2026-12-01T19:28:16Z",
-          "url": "https://github.com/cplieger/ci/commit/4df9f5ca9ba20dac638a228f854196891cb50a91"
+          "id": "d86848c3d06e41affd666b6ad002c7ea25f9842a",
+          "message": "chore(sync): synced file(s) with cplieger/ci (#712)\n\nCo-authored-by: tribble-trouble[bot] <338123824+tribble-trouble[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-01T19:57:52Z",
+          "url": "https://github.com/cplieger/langtag/commit/d86848c3d06e41affd666b6ad002c7ea25f9842a"
         },
         "date": 1796166849139,
         "tool": "customSmallerIsBetter",
