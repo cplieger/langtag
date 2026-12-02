@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/langtag/v3"
+	"github.com/cplieger/langtag/v3/internal/gen/cldr"
 )
 
 func TestEnglish(t *testing.T) {
@@ -56,7 +57,7 @@ func TestEnglishUnnamed(t *testing.T) {
 	t.Parallel()
 	for name, tag := range map[string]langtag.Tag{
 		"zero": {},
-		// cmn parses and keeps its own subtag, which neither source names.
+		// cmn parses and keeps its own subtag; the registry contributes sign languages alone, so no source the generator reads names cmn.
 		"cmn": langtag.MustParse("cmn"),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -205,6 +206,10 @@ func goDirective(t *testing.T, path string) string {
 
 const namesGolden = "testdata/names.golden"
 
+// namesGoldenPath is the golden's path from the module root, which is how
+// cldr.GeneratedFiles names it.
+const namesGoldenPath = "names/" + namesGolden
+
 // composedCorpus holds the composed names the golden records beside the
 // table rows.
 var composedCorpus = []string{
@@ -215,9 +220,16 @@ var composedCorpus = []string{
 
 func goldenText(t *testing.T) []byte {
 	t.Helper()
+	g, ok := cldr.GeneratedFile(namesGoldenPath)
+	if !ok {
+		t.Fatal("the golden is not one of cldr.GeneratedFiles(), so cldr.Stale never checks it")
+	}
 	var b bytes.Buffer
-	b.WriteString("# langtag English names, generated from CLDR en and ISO 639-2.\n")
+	b.WriteString("# langtag English names, generated from CLDR en, the ISO 639-2 file and the IANA Language Subtag Registry, which contributes the nineteen sign languages alone.\n")
 	b.WriteString("# Regenerate with UPDATE_GOLDEN=1 go test -run TestNamesGolden ./names\n")
+	for _, line := range g.HeaderLines() {
+		b.WriteString(line + "\n")
+	}
 	for _, table := range []struct {
 		kind string
 		rows []entry
@@ -269,4 +281,48 @@ func lineAt(lines []string, i int) string {
 		return lines[i]
 	}
 	return "<end of file>"
+}
+
+// TestEnglishOverTheSignLanguageReplacements covers the inputs
+// TestNamesGolden's composed corpus does not reach: the redundant sgn-XX
+// tags whose replacement language this release resolves. Each resolves to
+// the Preferred-Value the registry gives that sgn region, and each of those
+// is named, so a picker that drops a track whose name is empty shows all
+// nineteen.
+func TestEnglishOverTheSignLanguageReplacements(t *testing.T) {
+	t.Parallel()
+	replacements := []struct{ raw, key, name string }{
+		{"sgn-BR", "bzs", "Brazilian Sign Language"},
+		{"sgn-CO", "csn", "Colombian Sign Language"},
+		{"sgn-DE", "gsg", "German Sign Language"},
+		{"sgn-DK", "dsl", "Danish Sign Language"},
+		{"sgn-ES", "ssp", "Spanish Sign Language"},
+		{"sgn-FR", "fsl", "French Sign Language"},
+		{"sgn-GB", "bfi", "British Sign Language"},
+		{"sgn-GR", "gss", "Greek Sign Language"},
+		{"sgn-IE", "isg", "Irish Sign Language"},
+		{"sgn-IT", "ise", "Italian Sign Language"},
+		{"sgn-JP", "jsl", "Japanese Sign Language"},
+		{"sgn-MX", "mfs", "Mexican Sign Language"},
+		{"sgn-NI", "ncs", "Nicaraguan Sign Language"},
+		{"sgn-NL", "dse", "Dutch Sign Language"},
+		{"sgn-NO", "nsl", "Norwegian Sign Language"},
+		{"sgn-PT", "psr", "Portuguese Sign Language"},
+		{"sgn-SE", "swl", "Swedish Sign Language"},
+		{"sgn-US", "ase", "American Sign Language"},
+		{"sgn-ZA", "sfs", "South African Sign Language"},
+	}
+	if len(replacements) != 19 {
+		t.Fatalf("the list holds %d tags, want the 19 the registry gives a sign language for", len(replacements))
+	}
+	for _, c := range replacements {
+		tag := langtag.MustParse(c.raw)
+		if shown := tag.String(); shown != c.key {
+			t.Errorf("%q parses to %q, want the stored key %q", c.raw, shown, c.key)
+		}
+		got, ok := English(tag)
+		if !ok || got != c.name {
+			t.Errorf("English(%q) = (%q, %v), want (%q, true)", tag, got, ok, c.name)
+		}
+	}
 }

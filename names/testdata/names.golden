@@ -1,5 +1,12 @@
-# langtag English names, generated from CLDR en and ISO 639-2.
+# langtag English names, generated from CLDR en, the ISO 639-2 file and the IANA Language Subtag Registry, which contributes the nineteen sign languages alone.
 # Regenerate with UPDATE_GOLDEN=1 go test -run TestNamesGolden ./names
+# cldr-json tag: 49.0.0
+# languages.json SHA-256: 6180f817207decbc0f9cd0deb34ed0bad3256ff4d03c3c4252706285e8636b88
+# scripts.json SHA-256: 614a57f49733751c5b2d8df4bd880e5354582ee8362e47e3a2633bedc13b2403
+# territories.json SHA-256: 1326fb3bcdf8b8cf63df73ea02ea7f8bf7a8362cbb60bd12bcdb53f3ad22bf04
+# localeDisplayNames.json SHA-256: 0e4e701b5224f121652a1afbe162b7884ad21efc189bb4477bbe454f17c9d48b
+# ISO-639-2_utf-8.txt SHA-256: 42b71885e4dc885559fda5ad059fd81838cf4782cedb5fd08cc3431f7d067371
+# language-subtag-registry SHA-256: 8ac4e58567593c96e9e6d66e2017dbb8d3953dbcb42fe32ecd3b3fccdfdaba7b
 language aa Afar
 language ab Abkhazian
 language ace Acehnese
@@ -68,6 +75,7 @@ language ber Berber languages
 language bew Betawi
 language bez Bena
 language bfd Bafut
+language bfi British Sign Language
 language bfq Badaga
 language bg Bulgarian
 language bgc Haryanvi
@@ -101,6 +109,7 @@ language bug Buginese
 language bum Bulu
 language byn Blin
 language byv Medumba
+language bzs Brazilian Sign Language
 language ca Catalan
 language cad Caddo
 language cai Central American Indian languages
@@ -146,6 +155,7 @@ language crr Carolina Algonquian
 language crs Seselwa Creole French
 language cs Czech
 language csb Kashubian
+language csn Colombian Sign Language
 language csw Swampy Cree
 language cu Church Slavic
 language cus Cushitic languages
@@ -165,6 +175,8 @@ language dje Zarma
 language doi Dogri
 language dra Dravidian languages
 language dsb Lower Sorbian
+language dse Dutch Sign Language
+language dsl Danish Sign Language
 language dtp Central Dusun
 language dua Duala
 language dum Middle Dutch
@@ -208,6 +220,7 @@ language fro Old French
 language frp Arpitan
 language frr Northern Frisian
 language frs Eastern Frisian
+language fsl French Sign Language
 language fur Friulian
 language fy Western Frisian
 language ga Irish
@@ -231,6 +244,8 @@ language gor Gorontalo
 language got Gothic
 language grb Grebo
 language grc Ancient Greek
+language gsg German Sign Language
+language gss Greek Sign Language
 language gsw Swiss German
 language gu Gujarati
 language guc Wayuu
@@ -279,6 +294,8 @@ language io Ido
 language ira Iranian languages
 language iro Iroquoian languages
 language is Icelandic
+language ise Italian Sign Language
+language isg Irish Sign Language
 language it Italian
 language iu Inuktitut
 language izh Ingrian
@@ -289,6 +306,7 @@ language jgo Ngomba
 language jmc Machame
 language jpr Judeo-Persian
 language jrb Judeo-Arabic
+language jsl Japanese Sign Language
 language jut Jutish
 language jv Javanese
 language ka Georgian
@@ -397,6 +415,7 @@ language mdr Mandar
 language men Mende
 language mer Meru
 language mfe Morisyen
+language mfs Mexican Sign Language
 language mg Malagasy
 language mga Middle Irish
 language mgh Makhuwa-Meetto
@@ -440,6 +459,7 @@ language nan Min Nan Chinese
 language nap Neapolitan
 language naq Nama
 language nb Norwegian Bokmål
+language ncs Nicaraguan Sign Language
 language nd North Ndebele
 language nds Low German
 language ne Nepali
@@ -460,6 +480,7 @@ language non Old Norse
 language nov Novial
 language nqo N’Ko
 language nr South Ndebele
+language nsl Norwegian Sign Language
 language nso Northern Sotho
 language nub Nubian languages
 language nus Nuer
@@ -509,6 +530,7 @@ language pra Prakrit languages
 language prg Prussian
 language pro Old Provençal
 language ps Pashto
+language psr Portuguese Sign Language
 language pt Portuguese
 language qu Quechua
 language quc Kʼicheʼ
@@ -558,6 +580,7 @@ language sei Seri
 language sel Selkup
 language sem Semitic languages
 language ses Koyraboro Senni
+language sfs South African Sign Language
 language sg Sango
 language sga Old Irish
 language sgn Sign Languages
@@ -596,6 +619,7 @@ language srn Sranan Tongo
 language srr Serer
 language ss Swati
 language ssa Nilo-Saharan languages
+language ssp Spanish Sign Language
 language ssy Saho
 language st Southern Sotho
 language stq Saterland Frisian
@@ -607,6 +631,7 @@ language sux Sumerian
 language sv Swedish
 language sw Swahili
 language swb Comorian
+language swl Swedish Sign Language
 language syc Classical Syriac
 language syr Syriac
 language szl Silesian

@@ -86,19 +86,19 @@ func TestParse(t *testing.T) {
 func TestParseRejects(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
-		"empty":                   "",
-		"whitespace only":         "   ",
-		"undetermined":            "und",
-		"no linguistic content":   "zxx",
-		"multiple languages":      "mul",
-		"uncoded":                 "mis",
-		"private use lower bound": "qaa",
-		"private use upper bound": "qtz",
-		"unknown three letter":    "pob",
-		"not a tag":               "Norwegian Bokmål",
-		"digits":                  "123",
-		"punctuation":             "--",
-		"overlong":                strings.Repeat("a", 64),
+		"empty":                     "",
+		"whitespace only":           "   ",
+		"undetermined":              "und",
+		"no linguistic content":     "zxx",
+		"multiple languages":        "mul",
+		"uncoded":                   "mis",
+		"private use lower bound":   "qaa",
+		"private use upper bound":   "qtz",
+		"unknown three letter":      "pob",
+		"not a tag":                 "Norwegian Bokmål",
+		"digits":                    "123",
+		"punctuation":               "--",
+		"subtag over eight letters": strings.Repeat("a", 64),
 	}
 	for name, raw := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -111,6 +111,73 @@ func TestParseRejects(t *testing.T) {
 				t.Errorf("Parse(%q) returned non-zero Tag %q on failure, want the zero Tag", raw, got.String())
 			}
 		})
+	}
+}
+
+// TestParseDoneWhen pins the cases the hardening's acceptance list names,
+// then the identity cases, each value from the IANA registry's
+// Preferred-Value or CLDR's languageAlias; "" means refused.
+func TestParseDoneWhen(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"sh": "sr-Latn", "i-klingon": "tlh", "zh-min-nan": "nan", "sgn-BE-FR": "sfb",
+		"de_DE": "de-DE", "de-CH-abcde": "de-CH", "de-CH-1996": "de-CH",
+		"en-USA": "", "i-default": "", "de-CH-newvariant": "", "en-US-u": "",
+
+		"sgn-US": "ase", "sgn-GB": "bfi", "sgn-NO": "nsl", "sgn-US-x-foo": "ase",
+		"sgn-840": "ase", "sgn-UK": "bfi", "sgn-DD": "gsg", "sgn-Latn-US": "ase-Latn",
+		"hy-arevmda": "hyw", "arm-arevmda": "hyw", "hye-arevmda": "hyw", "hy-AM-arevmda": "hyw-AM",
+		"aa-saaho": "ssy", "no-bokmal": "nb", "nor-bokmal": "nb", "nor-nynorsk": "nn",
+		"sv-aaland": "sv-AX", "sv-FI-aaland": "sv-FI", "chi-yue": "yue", "zho-yue": "yue",
+		"art-lojban-x-foo": "jbo", "zh-min-nan-TW": "nan-TW", "zh-min-nan-x-foo": "nan",
+		"zh-min-TW": "", "zh-min-x-foo": "", "no-bok-x-foo": "", "no-nyn-x-foo": "",
+		"zh-hakka-TW": "", "art-lojban-US": "", "pt-BRA": "",
+	}
+	for raw, want := range cases {
+		t.Run(raw, func(t *testing.T) {
+			t.Parallel()
+			got, ok := langtag.Parse(raw)
+			if want == "" {
+				if ok {
+					t.Errorf("Parse(%q) = %q, want refused", raw, got)
+				}
+				return
+			}
+			if !ok || got.String() != want {
+				t.Errorf("Parse(%q) = (%q, %v), want %q", raw, got, ok, want)
+			}
+		})
+	}
+	american, british := langtag.MustParse("sgn-US"), langtag.MustParse("sgn-GB")
+	if tier := langtag.Prefer(american).Compare(british); tier != langtag.TierNone {
+		t.Errorf("Prefer(sgn-US).Compare(sgn-GB) = %v, want %v: two sign languages", tier, langtag.TierNone)
+	}
+}
+
+// TestParseCapCountsRawBytes pins that the 255-byte cap counts the input as
+// given, whitespace included, so it runs before the trim.
+func TestParseCapCountsRawBytes(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		raw  string
+		want string
+	}{
+		{"en" + strings.Repeat(" ", 253), "en"},
+		{"en" + strings.Repeat(" ", 254), ""},
+		{privateUsePadded(255), "en-US"},
+		{privateUsePadded(256), ""},
+	}
+	for _, tc := range cases {
+		got, ok := langtag.Parse(tc.raw)
+		if tc.want == "" {
+			if ok {
+				t.Errorf("Parse(%d bytes) = %q, want refused over the cap", len(tc.raw), got)
+			}
+			continue
+		}
+		if !ok || got.String() != tc.want {
+			t.Errorf("Parse(%d bytes) = (%q, %v), want %q", len(tc.raw), got, ok, tc.want)
+		}
 	}
 }
 
@@ -171,16 +238,6 @@ func TestValid(t *testing.T) {
 	}
 }
 
-func TestMustParsePanicsOnBadInput(t *testing.T) {
-	t.Parallel()
-	defer func() {
-		if recover() == nil {
-			t.Error("MustParse(\"pob\") returned normally, want a panic")
-		}
-	}()
-	_ = langtag.MustParse("pob")
-}
-
 // parseSeeds are FuzzParse's durable corpus, shared with the property tests.
 // The non-ASCII seeds are one per class of Unicode 15 -> 17 change
 // (documented in unicode_test.go).
@@ -204,6 +261,60 @@ var parseSeeds = []string{
 	"e\u019B",
 	// Newly assigned letter: unicode.IsLetter false on 15, true on 17.
 	"\u105C0n",
+
+	// Hostile and identity-changing shapes: bad-token runs x/text drops
+	// quadratically, padding past the cap, extlang mis-parses, the
+	// grandfathered and sgn-XX tags, aliased and wrong-prefix variants,
+	// malformed extensions and private use, Unicode spaces at the ends.
+	"en-!", "en-!-!-!", "en-!-US", "en-" + strings.Repeat("-!", 200), strings.Repeat(" ", 300) + "en",
+	"en-USA", "pt-BRA", "fr-FRA", "gom-knn", "en-Latn-USA", "zh-yue-yue", "zho-yue", "chi-yue",
+	"chi-yue-TW", "zho-yue-Hant-TW", "ara-arz", "msa-zsm", "may-zsm", "swa-swc", "lav-ltg",
+	"uzb-uzs", "zho-cmn-Hans", "i-default", "I_DEFAULT", "sgn-US", "sgn-840", "sgn-UK", "sgn-DD",
+	"sgn-BE-FR", "Sgn-Be-Fr", "hy-arevmda", "arm-arevmda", "nor-bokmal", "sv-aaland",
+	"sv-FI-aaland", "zh-min-TW", "zh-min-x-foo", "no-bok-NO", "no-nyn-x-foo", "zh-min-nan-TW",
+	"zh-min-nan-x-foo", "zh-min-nan-xiang", "zh-hakka-TW", "art-lojban-US", "zh-guoyu-Hant",
+	"art-lojban-x-foo", "art-lojban-fonipa", "cel-gaulish-x-foo", "zh-cmn-Hans-x-foo",
+	"de-CH-abcde", "de-CH-newvariant", "de-1996-1996", "en-heploc", "fr-1996", "sgn-ase-blasl",
+	"zh-cmn-Latn-pinyin", "cmn-Latn-pinyin", "zh-cmn-pinyin", "bo-Latn-pinyin", "tl-taglish",
+	"zh-min-yue", "no-bok-nyn", "en-US-u", "en-u-ca", "en-u-ca-gregory-u-nu-latn", "en-a-bbb-a-ccc",
+	"en-t-ja-m0-ungegn", "en-t-en-h0-hybrid-m0-ungegn", "en-t-zz",
+	"und-Cyrl-t-und-latn-m0-ungegn-2007", "sgn-Latn-US", "en-t-ja-m0", "en-x", "en-x-",
+	"en-x-abcdefghi", "\u00a0en", "en\u3000", privateUsePadded(255), privateUsePadded(256),
+
+	// Scripts x/text's compact core cannot hold losslessly, with and
+	// without an identity alias, and the one script CLDR replaces.
+	"emi-Zmth", "emi-Zmth-taglish", "aa-Zmth-saaho", "sv-Zmth-aaland", "hy-Zmth-arevmda",
+	"sgn-Zmth-US", "zh-cmn-Zmth-TW", "en-Qaai",
+}
+
+// tagBytes are the bytes RFC 5646 §2.1 allows in a tag, with '_'.
+const tagBytes = "-_0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+// privateUsePadded returns en-US padded with -x- private use to n bytes.
+func privateUsePadded(n int) string {
+	s := "en-US-x"
+	for len(s)+9 <= n {
+		s += "-abcdefgh"
+	}
+	if len(s) < n {
+		s += "-" + strings.Repeat("a", n-len(s)-1)
+	}
+	return s
+}
+
+// asciiUpper and asciiLower flip only ASCII letters: strings.ToUpper would
+// map "ſk" to "SK" and so change what Parse is given.
+func asciiUpper(s string) string { return asciiMap(s, 'a', 'z', 'A'-'a') }
+func asciiLower(s string) string { return asciiMap(s, 'A', 'Z', 'a'-'A') }
+
+func asciiMap(s string, lo, hi byte, delta int) string {
+	b := []byte(s)
+	for i, c := range b {
+		if c >= lo && c <= hi {
+			b[i] = byte(int(c) + delta)
+		}
+	}
+	return string(b)
 }
 
 // FuzzParse guards the untrusted-input boundary: language identifiers reach
@@ -214,6 +325,15 @@ func FuzzParse(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, raw string) {
 		got, ok := langtag.Parse(raw)
+		if len(raw) > 255 && ok {
+			t.Fatalf("Parse(%d bytes) = %q, want refused over the 255-byte cap", len(raw), got)
+		}
+		// ASCII case and the choice of separator never change the answer.
+		for _, variant := range []string{asciiUpper(raw), asciiLower(raw), strings.ReplaceAll(raw, "-", "_")} {
+			if other, otherOK := langtag.Parse(variant); other != got || otherOK != ok {
+				t.Fatalf("Parse(%q) = (%q, %v) but Parse(%q) = (%q, %v), want equal", raw, got, ok, variant, other, otherOK)
+			}
+		}
 		if !ok {
 			// A rejected tag must be the zero value, and must match nothing.
 			if !got.IsZero() {
@@ -230,6 +350,12 @@ func FuzzParse(f *testing.F) {
 		if got.IsZero() {
 			t.Fatalf("Parse(%q) = (zero, true), want a non-zero Tag when ok is true", raw)
 		}
+		trimmed := strings.Trim(raw, " \t\n\v\f\r")
+		for i := range len(trimmed) {
+			if c := trimmed[i]; !strings.ContainsRune(tagBytes, rune(c)) {
+				t.Fatalf("Parse(%+q) accepted byte %#02x at %d, want only ASCII letters, digits, '-' and '_'", raw, c, i)
+			}
+		}
 		if got.Language() == "" {
 			t.Fatalf("Parse(%q).Language() = %q, want a language subtag", raw, "")
 		}
@@ -244,12 +370,6 @@ func FuzzParse(f *testing.F) {
 		if tier := langtag.Prefer(got).Compare(got); tier != langtag.TierIdentical {
 			t.Fatalf("Prefer(x).Compare(x) for Parse(%q) = %v, want %v", raw, tier, langtag.TierIdentical)
 		}
-		// Every accepted tag is ASCII, whatever arrived. BCP 47 subtags are
-		// ASCII alphanumerics by grammar (RFC 5646 §2.1), and the canonical form
-		// is a persistence key, so a non-ASCII byte reaching it would expose a
-		// consumer's own comparison to the Unicode fold tables this package
-		// deliberately never consults. Asserted here as a property so it holds
-		// for generated input, not only for the seeds above.
 		// A stated script is the resolved one: no table row overrides it.
 		if stated := got.StatedScript(); stated != "" && got.Script() != stated {
 			t.Fatalf("Parse(%q): Script() = %q, StatedScript() = %q, want them equal when a script is stated",
@@ -260,6 +380,8 @@ func FuzzParse(f *testing.F) {
 		if base, ok := langtag.Parse(got.Language()); ok && base.MultiScript() && !got.MultiScript() {
 			t.Fatalf("Parse(%q).MultiScript() = false, want true: its language %q is multi-script", raw, got.Language())
 		}
+		// The canonical form is a persistence key, so a non-ASCII byte in it
+		// would expose a consumer's comparison to Unicode folding.
 		for _, out := range []string{got.String(), got.Language(), got.Script(), got.StatedScript(), got.Region()} {
 			for i := range len(out) {
 				if out[i] >= 0x80 {

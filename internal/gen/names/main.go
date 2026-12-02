@@ -1,7 +1,9 @@
 // Command names writes the English name table of langtag/names,
-// names/table.go, from CLDR en's display names in cldr-json and, for a
-// language CLDR en leaves unnamed, the ISO 639-2 Registration Authority's
-// English name, each read at the pin internal/gen/cldr holds.
+// names/table.go, from CLDR en's display names in cldr-json, the ISO 639-2
+// Registration Authority's English name for a language CLDR en leaves
+// unnamed, and the IANA Language Subtag Registry's Description for a sign
+// language a redundant sgn-XX tag prefers, which neither of the other two
+// names. Each is read at the pin internal/gen/cldr holds.
 //
 //	go run ./internal/gen/names    regenerate the table
 //
@@ -20,7 +22,6 @@ import (
 	"go/format"
 	"maps"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -29,6 +30,7 @@ import (
 
 	"github.com/cplieger/langtag/v3"
 	"github.com/cplieger/langtag/v3/internal/gen/cldr"
+	"github.com/cplieger/langtag/v3/internal/gen/iana"
 	"github.com/cplieger/langtag/v3/internal/gen/subtag"
 )
 
@@ -46,20 +48,21 @@ const (
 
 // inputs are the read files, cldr indexed like cldrFiles.
 type inputs struct {
-	cldr [len(cldrFiles)][]byte
-	iso  []byte
+	cldr     [len(cldrFiles)][]byte
+	iso      []byte
+	registry []byte
 }
 
 func main() {
 	root := flag.String("root", ".", "the module root")
 	flag.Parse()
-	if err := run(context.Background(), *root, cldr.Read); err != nil {
+	if err := run(context.Background(), *root, cldr.Reader(*root)); err != nil {
 		fmt.Fprintln(os.Stderr, "names:", err)
 		os.Exit(1)
 	}
 }
 
-// readFunc returns a file at the pin, refusing other bytes; cldr.Read
+// readFunc returns a file at the pin, refusing other bytes; cldr.Reader
 // outside tests.
 type readFunc func(ctx context.Context, f cldr.File) ([]byte, error)
 
@@ -78,11 +81,16 @@ func run(ctx context.Context, root string, read readFunc) error {
 		return err
 	}
 	in.iso = iso
+	registry, err := read(ctx, cldr.Registry)
+	if err != nil {
+		return err
+	}
+	in.registry = registry
 	table, err := generate(&in, cldr.JSONVersion)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(root, filepath.FromSlash(tableFile)), table, 0o600)
+	return cldr.WriteFiles(root, []cldr.Output{{Path: tableFile, Body: table}})
 }
 
 // generate returns table.go's source for in, read at cldr-json release
@@ -127,11 +135,12 @@ func readTables(in *inputs) (tables, error) {
 	if err != nil {
 		return tables{}, err
 	}
-	for code, name := range iso {
-		if _, named := t.languages[code]; !named {
-			t.languages[code] = name
-		}
+	fill(t.languages, iso)
+	sgn, err := signLanguages(in.registry)
+	if err != nil {
+		return tables{}, err
 	}
+	fill(t.languages, sgn)
 	if err := addCanonical(t.languages); err != nil {
 		return tables{}, err
 	}
@@ -143,6 +152,68 @@ func readTables(in *inputs) (tables, error) {
 		}
 	}
 	return t, nil
+}
+
+// fill adds each of extra under a code rows does not name, so the earlier
+// source of a name keeps it.
+func fill(rows, extra map[string]string) {
+	for code, name := range extra {
+		if _, named := rows[code]; !named {
+			rows[code] = name
+		}
+	}
+}
+
+// signLanguages returns the registry's English name for each sign language
+// a redundant sgn-XX tag prefers, the subtags Parse resolves those tags to.
+// CLDR en and ISO 639-2 name one of the nineteen between them, so without
+// these rows a picker that drops a track whose name is empty hides the
+// other eighteen.
+func signLanguages(reg []byte) (map[string]string, error) {
+	_, recs, err := iana.ParseRecords(reg)
+	if err != nil {
+		return nil, err
+	}
+	described, preferred := signLanguageRecords(recs)
+	if len(preferred) == 0 {
+		return nil, errors.New("the registry names no sign language for a redundant sgn tag")
+	}
+	out := make(map[string]string, len(preferred))
+	for sub, tag := range preferred {
+		descriptions := described[sub]
+		if len(descriptions) == 0 {
+			return nil, fmt.Errorf("redundant %s prefers %s, which the registry describes as no language", tag, sub)
+		}
+		if err := checkName(descriptions[0]); err != nil {
+			return nil, fmt.Errorf("language %s: %w", sub, err)
+		}
+		out[sub] = descriptions[0]
+	}
+	return out, nil
+}
+
+// signLanguageRecords returns the Descriptions of every language record in
+// recs keyed by its subtag, and the subtag each redundant sgn-XX tag
+// prefers keyed by that subtag, so a caller can join the two.
+func signLanguageRecords(recs []iana.Record) (described map[string][]string, preferred map[string]string) {
+	described, preferred = map[string][]string{}, map[string]string{}
+	for _, r := range recs {
+		switch r.One("Type") {
+		case "language":
+			if sub := strings.ToLower(r.One("Subtag")); sub != "" {
+				described[sub] = r["Description"]
+			}
+		case "redundant":
+			tag := strings.ToLower(r.One("Tag"))
+			if len(tag) != 6 || !strings.HasPrefix(tag, "sgn-") || !isoAlpha2.MatchString(tag[4:]) {
+				continue
+			}
+			if pv := strings.ToLower(r.One("Preferred-Value")); pv != "" {
+				preferred[pv] = tag
+			}
+		}
+	}
+	return described, preferred
 }
 
 // addCanonical adds each language's name under the subtag Parse
@@ -183,7 +254,8 @@ func render(in *inputs, jsonVersion string, t *tables) ([]byte, error) {
 	for i, f := range cldrFiles {
 		fmt.Fprintf(&b, "// %s SHA-256: %s\n", f.Base(), cldr.SHA256(in.cldr[i]))
 	}
-	fmt.Fprintf(&b, "// Fallback: %s\n// ISO 639-2 SHA-256: %s\n\npackage names\n\n", cldr.ISO6392.URL(pin), cldr.SHA256(in.iso))
+	fmt.Fprintf(&b, "// Fallback: %s\n// ISO 639-2 SHA-256: %s\n", cldr.ISO6392.URL(pin), cldr.SHA256(in.iso))
+	fmt.Fprintf(&b, "// Fallback: %s\n// %s SHA-256: %s\n\npackage names\n\n", cldr.Registry.URL(pin), cldr.Registry.Base(), cldr.SHA256(in.registry))
 	fmt.Fprintf(&b, "const (\n\tlocalePattern   = %q\n\tlocaleSeparator = %q\n)\n\n", t.pattern, t.separator)
 	writeTable(&b, "languages", t.languages)
 	writeTable(&b, "scripts", t.scripts)

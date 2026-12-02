@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/langtag/v3/internal/gen/cldr"
@@ -20,6 +21,7 @@ type fixture struct {
 	pattern, separator              string
 	locale                          string
 	iso                             string
+	registry                        string
 }
 
 func baseFixture() fixture {
@@ -44,8 +46,47 @@ func baseFixture() fixture {
 			"qaa-qtz|||Reserved for local use|réservée à l'usage local\n" +
 			"tib|bod|bo|Tibetan|tibétain\n" +
 			"xxb|xxt||Fixture|fixture\n",
+		registry: registryFixture,
 	}
 }
+
+// registryFixture is the registry's record-jar format as the names
+// generator reads it: the language records it takes a Description from, and
+// the redundant sgn tags that name which languages those are.
+const registryFixture = `File-Date: 2026-11-18
+%%
+Type: language
+Subtag: ase
+Description: American Sign Language
+%%
+Type: language
+Subtag: bfi
+Description: British Sign Language
+%%
+Type: language
+Subtag: gsg
+Description: German Sign Language
+%%
+Type: redundant
+Tag: sgn-US
+Preferred-Value: ase
+%%
+Type: redundant
+Tag: sgn-GB
+Preferred-Value: bfi
+%%
+Type: redundant
+Tag: sgn-DE
+Preferred-Value: gsg
+%%
+Type: redundant
+Tag: sgn-BE-FR
+Description: a three part tag, which names no bare sign language
+%%
+Type: redundant
+Tag: zh-cmn
+Preferred-Value: cmn
+`
 
 func cldrJSON(t *testing.T, locale, field string, value any) []byte {
 	t.Helper()
@@ -67,6 +108,7 @@ func (f fixture) inputs(t *testing.T) inputs {
 	in.cldr[territoriesFile] = cldrJSON(t, f.locale, "territories", f.territories)
 	in.cldr[displayFile] = cldrJSON(t, f.locale, "localeDisplayPattern", map[string]string{"localePattern": f.pattern, "localeSeparator": f.separator})
 	in.iso = []byte(f.iso)
+	in.registry = []byte(f.registry)
 	return in
 }
 
@@ -75,6 +117,9 @@ func serve(in *inputs) readFunc {
 	return func(_ context.Context, f cldr.File) ([]byte, error) {
 		if f == cldr.ISO6392 {
 			return in.iso, nil
+		}
+		if f == cldr.Registry {
+			return in.registry, nil
 		}
 		for i, c := range cldrFiles {
 			if f == c {
@@ -219,6 +264,34 @@ func TestParseISOReadsCRLF(t *testing.T) {
 	}
 }
 
+// TestGenerateNamesTheSignLanguages checks the registry fills the English
+// name of each sign language a redundant sgn-XX tag prefers, which neither
+// CLDR en nor ISO 639-2 names, and that a name CLDR gives wins over it.
+func TestGenerateNamesTheSignLanguages(t *testing.T) {
+	t.Parallel()
+	f := baseFixture()
+	f.languages["gsg"] = "Deutsche Gebardensprache"
+	in := f.inputs(t)
+	table, err := generate(&in, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`{"ase", "American Sign Language"}`,
+		`{"bfi", "British Sign Language"}`,
+		`{"gsg", "Deutsche Gebardensprache"}`,
+	} {
+		if !bytes.Contains(table, []byte(want)) {
+			t.Errorf("the table lacks %s:\n%s", want, table)
+		}
+	}
+	for _, absent := range []string{`{"cmn"`, "three part tag"} {
+		if bytes.Contains(table, []byte(absent)) {
+			t.Errorf("the table holds %s, want the sign languages a bare sgn-XX tag prefers and nothing else", absent)
+		}
+	}
+}
+
 func TestGenerateRefusesMalformed(t *testing.T) {
 	t.Parallel()
 	for name, edit := range map[string]func(*fixture){
@@ -245,6 +318,19 @@ func TestGenerateRefusesMalformed(t *testing.T) {
 		"iso only reserve":  func(f *fixture) { f.iso = "qaa-qtz|||Reserved for local use|réservée\n" },
 		// iw and heb both canonicalize to he, which has no row.
 		"canonical clash": func(f *fixture) { f.languages["iw"], f.languages["heb"] = "Hebrew", "Ivrit" },
+		"registry no file date": func(f *fixture) {
+			f.registry = "Type: language\nSubtag: ase\nDescription: American Sign Language\n"
+		},
+		"registry continues no field": func(f *fixture) { f.registry = "File-Date: 2026-11-18\n%%\n  continues nothing\n" },
+		"sgn prefers an undescribed language": func(f *fixture) {
+			f.registry = strings.Replace(f.registry, "Subtag: bfi\nDescription: British Sign Language", "Subtag: bfj\nDescription: Not British Sign Language", 1)
+		},
+		"no redundant sgn tag": func(f *fixture) {
+			f.registry = strings.ReplaceAll(f.registry, "Type: redundant", "Type: grandfathered")
+		},
+		"sign language format name": func(f *fixture) {
+			f.registry = strings.Replace(f.registry, "Description: British Sign Language", "Description: British\u200bSign Language", 1)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

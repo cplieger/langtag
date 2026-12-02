@@ -1,15 +1,16 @@
 package langtag_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/cplieger/langtag/v3"
 )
 
 // This file gates Parse's allocations and feeds BenchmarkParse because Parse
-// delegates grammar and canonicalization to golang.org/x/text (tag.go): a
-// dependency bump can move the cost with no langtag diff, and both consumers
-// parse once per track per episode. The contract: accessors and a blank input
+// hands the core it keeps to golang.org/x/text for canonicalization (tag.go):
+// a dependency bump can move the cost with no langtag diff, and both
+// consumers parse once per track per episode. The contract: accessors and a blank input
 // never allocate, Parse's count is pinned per region shape, and Valid costs no
 // more than Parse. None of these tests calls t.Parallel: testing.AllocsPerRun
 // panics while a parallel test runs (Go 1.25), since the process-wide malloc
@@ -160,5 +161,103 @@ func BenchmarkParse(b *testing.B) {
 				parseSinkTag, parseSinkBool = langtag.Parse(class.raw)
 			}
 		})
+	}
+}
+
+// hostileInput is Parse's input of exactly n bytes in one of the shapes an
+// attacker controls: whitespace around a valid tag, or a run of tokens
+// x/text drops one at a time by copying the rest of the buffer. An odd n
+// leaves the two-byte token run one byte short, so the tail is filled: a
+// case named for the cap has to sit on it.
+func hostileInput(shape string, n int) string {
+	if shape == "whitespace-pad" {
+		return strings.Repeat(" ", (n-2)/2) + "en" + strings.Repeat(" ", n-2-(n-2)/2)
+	}
+	raw := "en" + strings.Repeat("-!", (n-2)/2)
+	return raw + strings.Repeat("!", n-len(raw))
+}
+
+// maxVariantsUnderCap is en and the 50 distinct variants 0000 to 0049, 252
+// bytes: the most variants an input under the cap can carry, so the most
+// pairwise repeat comparisons (1,225). A five-digit variant is longer, so
+// only 42 of those fit, for 861 comparisons. It bounds the repeat
+// comparisons alone; the prefix check over the registry's variants is
+// further work on top.
+func maxVariantsUnderCap() string {
+	var b strings.Builder
+	b.WriteString("en")
+	for i := range 50 {
+		b.WriteString("-00")
+		b.WriteByte(byte('0' + i/10))
+		b.WriteByte(byte('0' + i%10))
+	}
+	return b.String()
+}
+
+// BenchmarkParseHostile charts Parse on hostile input from the cap up to
+// 1 MiB: over the cap the cost must not grow with the input.
+func BenchmarkParseHostile(b *testing.B) {
+	for _, shape := range []string{"whitespace-pad", "bad-tokens"} {
+		for _, size := range []struct {
+			name string
+			n    int
+		}{{"64KiB", 64 << 10}, {"256KiB", 256 << 10}, {"1MiB", 1 << 20}} {
+			raw := hostileInput(shape, size.n)
+			b.Run(shape+"/"+size.name, func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					parseSinkTag, parseSinkBool = langtag.Parse(raw)
+				}
+			})
+		}
+	}
+	for name, c := range map[string]struct {
+		raw  string
+		size int
+	}{
+		"at-cap-bad-tokens":                      {hostileInput("bad-tokens", 255), 255},
+		"at-cap-well-formed":                     {privateUsePadded(255), 255},
+		"max-variant-duplicate-comparisons/252B": {maxVariantsUnderCap(), 252},
+	} {
+		raw := c.raw
+		if len(raw) != c.size {
+			b.Fatalf("the %s fixture is %d bytes, want %d: the timing below is labelled by that size", name, len(raw), c.size)
+		}
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				parseSinkTag, parseSinkBool = langtag.Parse(raw)
+			}
+		})
+	}
+}
+
+// TestParseRefusesOverCapWithoutAllocating pins that a hostile input over the
+// cap is refused before anything is copied or built from it.
+func TestParseRefusesOverCapWithoutAllocating(t *testing.T) {
+	for _, shape := range []string{"whitespace-pad", "bad-tokens"} {
+		raw := hostileInput(shape, 1<<20)
+		if got := testing.AllocsPerRun(1, func() {
+			parseSinkTag, parseSinkBool = langtag.Parse(raw)
+		}); got != 0 || parseSinkBool {
+			t.Errorf("Parse(1 MiB %s) = %v, allocated %v times, want refused with 0", shape, parseSinkBool, got)
+		}
+	}
+}
+
+// TestHostileInputFillsItsSize pins that each hostile shape is exactly the
+// size a benchmark case names, odd sizes included: a 255-byte case one byte
+// short measures the input below the cap rather than the input at it.
+func TestHostileInputFillsItsSize(t *testing.T) {
+	t.Parallel()
+	for _, shape := range []string{"whitespace-pad", "bad-tokens"} {
+		for _, n := range []int{255, 256, 64 << 10, 1 << 20} {
+			if got := len(hostileInput(shape, n)); got != n {
+				t.Errorf("hostileInput(%q, %d) is %d bytes, want %d", shape, n, got, n)
+			}
+		}
+	}
+	if got := len(maxVariantsUnderCap()); got != 252 {
+		t.Errorf("maxVariantsUnderCap() is %d bytes, want 252", got)
 	}
 }

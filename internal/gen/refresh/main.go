@@ -4,13 +4,15 @@
 //
 //	go run ./internal/gen/refresh [-release <tag>] [-out <dir>]
 //
-// It prints "no change" when the pin already names both releases, and
-// otherwise every path it changed. With -out it also writes the proposal
-// cplieger/ci's community data refresh opens a pull request from:
-// proposal.json listing the changed paths (none at the pin), their content
-// under files/, and the pull request's title and body.md. It fails when
-// cldr-json has not published the CLDR release yet. Run from the module
-// root; GITHUB_TOKEN, when set, authenticates the GitHub API reads.
+// It prints "no change" when the pin already names both releases and every
+// generated file's header names that pin too; when a generated file does
+// not, an earlier regeneration stopped half way and this command finishes
+// it. Otherwise it prints every path it changed. With -out it also writes
+// the proposal cplieger/ci's community data refresh opens a pull request
+// from: proposal.json listing the changed paths (none at the pin), their
+// content under files/, and the pull request's title and body.md. It fails
+// when cldr-json has not published the CLDR release yet. Run from the
+// module root; GITHUB_TOKEN, when set, authenticates the GitHub API reads.
 package main
 
 import (
@@ -50,10 +52,16 @@ type request struct {
 
 type goFunc func(ctx context.Context, root string, stdout io.Writer, env []string, args ...string) error
 
+// pinFile is the one generated path whose staleness the pin itself answers:
+// refresh compares the release it names rather than reading a header.
+const pinFile = "internal/gen/cldr/cldr.go"
+
 var generated = []string{
-	"internal/gen/cldr/cldr.go",
+	pinFile,
 	"scripttable.go",
 	"regiontable.go",
+	"registrytable.go",
+	"testdata/variant-prefixes.txt",
 	"names/table.go",
 	"names/testdata/names.golden",
 }
@@ -65,8 +73,22 @@ func run(ctx context.Context, w io.Writer, req request, api github, goRun goFunc
 		return err
 	}
 	var p proposal
-	if to != from {
+	var unfinished []string
+	if to == from {
+		// The pin is written before the tables are, so a pin that already
+		// names the release says nothing about whether the regeneration
+		// behind it finished. The headers do.
+		if unfinished, err = cldr.Stale(req.root); err != nil {
+			return err
+		}
+	}
+	switch {
+	case to != from:
 		if p, err = move(ctx, req.root, from, to, goRun); err != nil {
+			return err
+		}
+	case len(unfinished) > 0:
+		if p, err = resume(ctx, req.root, to, unfinished, goRun); err != nil {
 			return err
 		}
 	}
@@ -76,12 +98,16 @@ func run(ctx context.Context, w io.Writer, req request, api github, goRun goFunc
 	if err != nil {
 		return err
 	}
-	if to == from {
+	var b strings.Builder
+	switch {
+	case to != from:
+		fmt.Fprintf(&b, "moved the pin from %s (cldr-json %s) to %s (cldr-json %s)\n", from.Release, from.JSONVersion, to.Release, to.JSONVersion)
+	case len(unfinished) > 0:
+		fmt.Fprintf(&b, "resumed the regeneration at %s (cldr-json %s), which %s did not name\n", to.Release, to.JSONVersion, strings.Join(unfinished, ", "))
+	default:
 		_, err = fmt.Fprintf(w, "no change: the pin already names %s (cldr-json %s)\n", to.Release, to.JSONVersion)
 		return err
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "moved the pin from %s (cldr-json %s) to %s (cldr-json %s)\n", from.Release, from.JSONVersion, to.Release, to.JSONVersion)
 	for _, path := range p.changed {
 		fmt.Fprintf(&b, "changed %s\n", path)
 	}
@@ -112,6 +138,31 @@ func move(ctx context.Context, root string, from, to cldr.Pin, goRun goFunc) (pr
 		return proposal{}, err
 	}
 	p := proposal{content: after, title: title(to), body: body(from, to, report)}
+	for _, path := range generated {
+		if !bytes.Equal(before[path], after[path]) {
+			p.changed = append(p.changed, path)
+		}
+	}
+	return p, nil
+}
+
+// resume regenerates root at the pin it already names, which is what an
+// interrupted regeneration needs: the pin moved and the tables behind it
+// did not. unfinished names the generated files whose header disagreed.
+func resume(ctx context.Context, root string, at cldr.Pin, unfinished []string, goRun goFunc) (proposal, error) {
+	before, err := snapshot(root)
+	if err != nil {
+		return proposal{}, err
+	}
+	err = regenerateTables(ctx, root, goRun)
+	if err != nil {
+		return proposal{}, err
+	}
+	after, err := snapshot(root)
+	if err != nil {
+		return proposal{}, err
+	}
+	p := proposal{content: after, title: resumeTitle(at), body: resumeBody(at, unfinished)}
 	for _, path := range generated {
 		if !bytes.Equal(before[path], after[path]) {
 			p.changed = append(p.changed, path)
@@ -160,10 +211,11 @@ func resolve(ctx context.Context, api github, release string, pinned cldr.Pin) (
 	return cldr.Pin{Release: release, JSONVersion: newest}, nil
 }
 
-// isoHint names the one input a failed regeneration can blame that does not
-// move with the CLDR pin.
-const isoHint = "the names generator also fetches ISO-639-2_utf-8.txt from www.loc.gov, which keeps its own pin: " +
-	"a SHA-256 refusal naming that file means loc.gov edited it, not a CLDR break, and go run ./internal/gen/pin -iso moves it"
+// unversionedHint names the inputs a failed regeneration can blame that do
+// not move with the CLDR pin.
+const unversionedHint = "the names generator also reads ISO-639-2_utf-8.txt and the registry generator the IANA Language Subtag Registry, " +
+	"each from its copy in internal/gen/cldr/pinned under its own pin: a SHA-256 refusal naming one means the copy no longer matches its pin, " +
+	"not a CLDR break, and go run ./internal/gen/pin -iso or -registry rewrites both"
 
 // regenerate moves root's pin to to and rewrites every generated file,
 // returning the script table's report, which it takes before the pin moves
@@ -176,13 +228,22 @@ func regenerate(ctx context.Context, root string, to cldr.Pin, goRun goFunc) (st
 	if err := goRun(ctx, root, os.Stderr, nil, "run", "./internal/gen/pin", "-release", to.Release, "-json", to.JSONVersion); err != nil {
 		return "", fmt.Errorf("move the pin: %w", err)
 	}
-	if err := goRun(ctx, root, os.Stderr, nil, "generate", "./..."); err != nil {
-		return "", fmt.Errorf("regenerate the tables: %w; %s", err, isoHint)
-	}
-	if err := goRun(ctx, root, os.Stderr, []string{"UPDATE_GOLDEN=1"}, "test", "-count=1", "-run", "^TestNamesGolden$", "./names"); err != nil {
-		return "", fmt.Errorf("regenerate the names golden: %w", err)
+	if err := regenerateTables(ctx, root, goRun); err != nil {
+		return "", err
 	}
 	return report.String(), nil
+}
+
+// regenerateTables rewrites every generated file from the pin root holds,
+// which is the whole of a resumed regeneration and the tail of a move.
+func regenerateTables(ctx context.Context, root string, goRun goFunc) error {
+	if err := goRun(ctx, root, os.Stderr, nil, "generate", "./..."); err != nil {
+		return fmt.Errorf("regenerate the tables: %w; %s", err, unversionedHint)
+	}
+	if err := goRun(ctx, root, os.Stderr, []string{"UPDATE_GOLDEN=1"}, "test", "-count=1", "-run", "^TestNamesGolden$", "./names"); err != nil {
+		return fmt.Errorf("regenerate the names golden: %w", err)
+	}
+	return nil
 }
 
 // snapshot returns the content of each generated file under root, nil for
@@ -201,6 +262,23 @@ func snapshot(root string) (map[string][]byte, error) {
 
 func title(to cldr.Pin) string {
 	return fmt.Sprintf("feat: update the CLDR data to %s (cldr-json %s)", to.Release, to.JSONVersion)
+}
+
+func resumeTitle(at cldr.Pin) string {
+	return fmt.Sprintf("fix: finish regenerating the CLDR data at %s (cldr-json %s)", at.Release, at.JSONVersion)
+}
+
+// resumeBody returns the pull request's body for a resumed regeneration,
+// naming the generated files whose header did not name at.
+func resumeBody(at cldr.Pin, unfinished []string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Finishes a regeneration an earlier run left unfinished at %#q (cldr-json %#q).\n\n", at.Release, at.JSONVersion)
+	b.WriteString("The pin already named that release while these generated files did not, so a refresh would have reported no change over a tree holding tables from two releases:\n\n")
+	for _, path := range unfinished {
+		fmt.Fprintf(&b, "- `%s`\n", path)
+	}
+	b.WriteString("\nThe script table's report is not repeated here: the pin did not move, so no row changed release.\n")
+	return b.String()
 }
 
 // bodyLimit keeps a body under GitHub's 65,536-character cap on a pull
