@@ -8,7 +8,8 @@ Every table reads one pin, [`internal/gen/cldr/cldr.go`](../internal/gen/cldr/cl
 | --- | --- |
 | `scripttable.go` | `common/supplemental/likelySubtags.xml` from [CLDR](https://github.com/unicode-org/cldr) |
 | `regiontable.go` | `common/supplemental/supplementalData.xml` and `common/supplemental/languageInfo.xml` from CLDR |
-| `names/table.go` | `languages.json`, `scripts.json`, `territories.json` and `localeDisplayNames.json` of the English locale in cldr-json, and the ISO 639-2 Registration Authority's [`ISO-639-2_utf-8.txt`](https://www.loc.gov/standards/iso639-2/ISO-639-2_utf-8.txt) |
+| `registrytable.go` | the IANA [Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry) and `common/supplemental/supplementalMetadata.xml` from CLDR |
+| `names/table.go` | `languages.json`, `scripts.json`, `territories.json` and `localeDisplayNames.json` of the English locale in cldr-json, the ISO 639-2 Registration Authority's [`ISO-639-2_utf-8.txt`](https://www.loc.gov/standards/iso639-2/ISO-639-2_utf-8.txt), and the IANA Language Subtag Registry |
 
 ## Likely scripts
 
@@ -32,21 +33,41 @@ Every group row counts, including the grouping rows (`419`, `EU`, `UN`) and the 
 
 `TestRegionTableMatchesCopy`, `TestMatchVariablesMatchCopy` and `TestRegionClustersMatchCopy` compare the table with hand copies of the rows and clusters kept in `regions_test.go`, each citing the release and lines it was copied from. `TestMultiScriptMatchesCopy` in `scripttable_test.go` and `TestResolvedScript` in `scripts_test.go` do the same for the script table. A hand edit or a regeneration that moves a row these tests copy fails them until a reviewer updates the copies. Any other hand edit shows as a diff when the tables are regenerated from the pin.
 
+## Language Subtag Registry
+
+`registrytable.go` holds what `Parse` checks before and after `x/text`, as [Parsing language tags](parsing.md#grammar) describes. From the registry it takes each extlang's Prefix, the 17 irregular and 9 regular grandfathered tags, each registered variant's Prefixes and the Preferred-Value of the 19 redundant `sgn-XX` tags. From `supplementalMetadata.xml` it takes the ISO 639-2 spellings that fold onto an extlang Prefix, such as `zho` onto `zh`.
+
+It takes the languages of `zh-min` and `cel-gaulish` from there too, since the registry leaves both without a Preferred-Value. It also takes the variant aliases that change the language, such as `hy_arevmda` to `hyw`, and the `aaland` region alias. The last is the one script alias, `Qaai` to `Zinh`, which `Parse` applies to a stated script itself. The table's header names both sources, the registry's File-Date and the SHA-256 of each file.
+
+The generator also writes `testdata/variant-prefixes.txt`, the registry's variant Prefix fields as written, which the parser's tests replay against `x/text`.
+
 ## English names
 
 `names/table.go` holds the names `names.English` composes. The language, script and region names and the display pattern, `{0} ({1})` with a comma between a script and a region, come from CLDR's English locale in cldr-json. The table keeps the entries keyed by one subtag and drops the combined ones, so `pt-BR` is "Portuguese (Brazil)" and never "Brazilian Portuguese". Scripts take their in-context names ("Simplified") and regions their long names ("Hong Kong SAR China").
 
 A language CLDR's English locale leaves unnamed takes the first English name the ISO 639-2 Registration Authority gives it. CLDR 49 names no `cnr`, so Montenegrin comes from that file. Where `Parse` turns a listed code into a subtag with no name of its own, that subtag takes the code's name: ISO 639-2 lists `bih`, which `Parse` reads as `bh`, so `bh` is "Bihari languages" too.
 
+A sign language that neither file names takes the Description the registry gives it. The generator reads the registry's redundant `sgn-XX` records, takes the Preferred-Value of each, and gives that subtag the Description of its own language record: `sgn-GB` prefers `bfi`, whose record reads "British Sign Language". CLDR 49 names `ase` alone of the nineteen and the ISO 639-2 file names none, so eighteen rows come from the registry. The generator refuses a Preferred-Value the registry describes as no language, and a registry naming no sign language for any redundant `sgn` tag.
+
 `names/testdata/names.golden` lists every row and a set of composed names, and `TestNamesGolden` fails until it matches the compiled table.
 
 ## Regenerating
 
-An ordinary run downloads every pinned file, refuses any whose SHA-256 differs from the pin, and rewrites each table:
+An ordinary run downloads every CLDR and cldr-json file at the pinned release. It reads the two unversioned inputs, the ISO 639-2 file and the registry, from their copies in [`internal/gen/cldr/pinned`](../internal/gen/cldr/pinned). It refuses any file whose SHA-256 differs from the pin, then rewrites each table:
 
 ```sh
 go generate ./...
 ```
+
+Each generator publishes its outputs as one set. It takes the module root's publication lock, so two generators cannot interleave their replacements. It reads and validates every destination before replacing any. Then it links each one to a backup named `.<file>.backup`, so the file stays in place while its previous bytes keep a second name, and replaces it with a single rename. It puts back what it replaced when a replacement fails.
+
+Every rename is persisted before the run relies on it. Syncing a file does not persist the directory entry naming it, so a power loss cannot land with the files renamed and no entry to show it.
+
+An interrupted run therefore leaves every destination holding a whole body, its previous one or its new one, so the tree still compiles and the generators still run on it. What it leaves beside them is those backups and the publication lock, `.generate.lock`. Remove that lock, which the next run's refusal names, and run the generator again: it replaces each leftover backup and republishes the set.
+
+The pin command adds one refusal of its own. Its update keeps every digest the compiled tables hold, so it refuses unless `internal/gen/cldr/cldr.go` still holds exactly the pin that update was built from, and names the file to rebuild from. That is what stops two runs that each moved a different input, `-iso` and `-registry`, from each restoring the other's old digest and both reporting success.
+
+Generate in a worktree and commit the whole output in one revision. Only the commit makes the tables a consistent set to every reader. A run that stops halfway leaves two generated files describing different releases until it is repeated.
 
 To move to a newer CLDR release, first report how the script table changes, then move the pin and regenerate. The pin command fetches every CLDR and cldr-json file at the new release, so it fails when cldr-json has not published it, and refuses a cldr-json release that packages another CLDR release (`release-<major>-<minor>` is cldr-json `<major>.<minor>.x`):
 
@@ -59,10 +80,17 @@ UPDATE_GOLDEN=1 go test -run TestNamesGolden ./names
 
 The report compares the rows of the pinned `likelySubtags.xml` with those of `<tag>`, in memory, and writes no file. It names the languages whose `Tag.MultiScript` answer changes, including those that change through their macrolanguage (`kmr` through `ku`), and every row added, removed or given another script. An unchanged table writes nothing. Errors go to standard error. The pull request then shows every script, region and name change as a diff of the generated tables to review.
 
-The ISO 639-2 file has no versions, so moving the CLDR pin keeps its SHA-256. When the Registration Authority edits the file, the names fail to regenerate until the pin moves with today's fetch date:
+The ISO 639-2 file has no versions, so moving the CLDR pin keeps its SHA-256, as it keeps the registry's. Neither publisher keeps an old version, so the bytes each pin names are committed under `internal/gen/cldr/pinned`, and the generators read those two files from there. Every table also reads a CLDR or cldr-json file, which the generators download at the pinned release and refuse on a SHA-256 mismatch, so regenerating needs the network. To take the Registration Authority's current file, move its pin with today's fetch date; the command rewrites the copy and the pin together:
 
 ```sh
 go run ./internal/gen/pin -iso
+```
+
+To take a new registry File-Date from IANA, move the registry's pin the same way and regenerate:
+
+```sh
+go run ./internal/gen/pin -registry
+go generate ./...
 ```
 
 ### The monthly refresh
@@ -73,6 +101,10 @@ One command runs the steps above for the newest release:
 go run ./internal/gen/refresh
 ```
 
-It reads the latest CLDR release tag and the newest cldr-json release of that CLDR release, and fails when cldr-json has not published it yet. `-release <tag>` names another CLDR release. It prints `no change` when the pin already names both. Otherwise it writes the script table's report, moves the pin, regenerates every table, updates the names golden and prints each path it changed. With `-out <dir>` it also writes a proposal there: `proposal.json` lists the paths it changed, none when the pin did not move, `files/` holds their new content, and `title` and `body.md`, the report included, hold the pull request's text. `GITHUB_TOKEN`, when set, authenticates its GitHub API reads. A failed regeneration names the ISO 639-2 pin above, which a refresh never moves.
+It reads the latest CLDR release tag and the newest cldr-json release of that CLDR release, and fails when cldr-json has not published it yet. `-release <tag>` names another CLDR release. Otherwise it writes the script table's report, moves the pin, regenerates every table, updates the names golden and prints each path it changed.
+
+It prints `no change` when the pin already names both releases and every generated file's header names that pin too. When the pin names the release and a generated file does not, an earlier regeneration stopped half way. The command finishes it and reports the paths it rewrote, rather than reporting no change over a tree holding tables from two releases.
+
+With `-out <dir>` it also writes a proposal there: `proposal.json` lists the paths it changed, none when the pin did not move, `files/` holds their new content, and `title` and `body.md`, the report included, hold the pull request's text. `GITHUB_TOKEN`, when set, authenticates its GitHub API reads. A failed regeneration names the ISO 639-2 and registry pins above, which a refresh never moves.
 
 The `community-data-refresh.yaml` workflow runs this command on `dev` on the 3rd of each month, and on demand with an optional `release`. It holds no secret and uploads the proposal as an artifact. The [community data refresh](https://github.com/cplieger/ci/blob/main/docs/workflows.md#workflows-for-this-repository-only) in cplieger/ci reads that artifact and, when the proposal changes anything, opens or updates the `community-data-refresh` pull request against `dev`. The pull request needs a passing `ci / validate` and a human merge.

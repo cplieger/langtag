@@ -49,71 +49,115 @@ var nonLanguages = map[string]struct{}{
 }
 
 // Parse canonicalizes one raw language identifier from an untrusted source:
-// ISO 639-1, ISO 639-2 (bibliographic or terminological), ISO 639-3 or BCP 47,
-// in any ASCII letter case, with surrounding whitespace. ok is false, with the
-// zero Tag, for the empty string, the subtags naming no language (und, zxx,
-// mul, mis), private-use subtags (qaa through qtz) and anything the IANA
-// Language Subtag Registry does not know. Case folding is ASCII only, per
-// RFC 5646 §2.1, so a rune a Unicode fold maps onto ASCII cannot impersonate
-// a subtag ("İd" is not Indonesian, "ſk" is not Slovak).
+// ISO 639-1, ISO 639-2, ISO 639-3 or BCP 47, in any ASCII case, with ASCII
+// whitespace around it. It scans the structure, has x/text canonicalize the
+// kept core, checks registered variants' prefixes, applies the aliases that
+// change the language (hy-arevmda is hyw), then builds the key. ok is false,
+// with the zero Tag, over 255 bytes, on RFC 5646 §2.1 grammar errors, for
+// und, zxx, mul, mis, qaa to qtz, and a language, script or region subtag
+// x/text's copy of the IANA registry does not know. Case folding is ASCII.
 func Parse(raw string) (Tag, bool) {
-	s := strings.TrimSpace(raw)
-	if s == "" {
-		return Tag{}, false
+	t, r := parse(raw)
+	return t, r.ok()
+}
+
+// parse is [Parse], returning why it refused raw.
+func parse(raw string) (Tag, refusal) {
+	if len(raw) > maxInputBytes {
+		return Tag{}, refusal{why: reasonOverCap, size: len(raw)}
 	}
-	t, err := language.Parse(s)
+	s, lo := trimASCIISpace(raw)
+	if s == "" {
+		return Tag{}, refusal{why: reasonEmpty}
+	}
+	var g tagScan
+	k, r := pretokenize(&g, raw, lo, lo+len(s))
+	if !r.ok() {
+		return Tag{}, r
+	}
+	t, err := language.Parse(k.core)
 	if err != nil {
-		return Tag{}, false
+		return Tag{}, refusal{why: reasonXText, name: k.core, xerr: err}
 	}
 	// Raw reports the subtags as written. Base would instead infer a language
 	// for a placeholder tag: language.Parse("und").Base() answers "en", which
 	// would silently turn an untagged track into English.
-	rawBase, rawScript, rawRegion := t.Raw()
+	rawBase, aliasScript, rawRegion := t.Raw()
+	// The core carries no stated script, so x/text supplies one only through
+	// a language alias (sh gives sr-Latn); a stated script wins. x/text
+	// reports an absent subtag as the zero value, whose String is a real code
+	// ("Zzzz", "ZZ"), so absence is tested on the value.
+	script := ""
+	if aliasScript != (language.Script{}) {
+		script = aliasScript.String()
+	}
+	if k.script != "" {
+		if script, r = canonScript(k.script); !r.ok() {
+			return Tag{}, r
+		}
+	}
 	base := rawBase.String()
 	if _, bad := nonLanguages[base]; bad {
-		return Tag{}, false
+		name := base
+		if g.irregular != "" {
+			name = g.irregular
+		}
+		return Tag{}, refusal{why: reasonNoLanguage, name: name}
 	}
 	if isPrivateUse(base) {
-		return Tag{}, false
+		return Tag{}, refusal{why: reasonPrivateLanguage}
+	}
+	if rawBase, rawRegion, r = g.identity(rawBase, base, script, rawRegion); !r.ok() {
+		return Tag{}, r
+	}
+	region := ""
+	if rawRegion != (language.Region{}) {
+		region = rawRegion.String()
 	}
 
-	// Rebuild the tag from exactly the language, script and region, discarding
-	// variant and extension subtags (-u-, -t-, -x-, and forms like ca-valencia
-	// or de-1996). None of them changes which language a track is in, and the
-	// library's canonical form for them is not a fixed point: a fuzz run found
-	// that Parse("AA-u-0A-0A-u-00-00") yields a string that re-parses to
-	// something shorter. The canonical form is used as a persistence key, so it
-	// has to survive a round trip.
-	composed, err := language.Compose(rawBase, rawScript, rawRegion)
-	if err != nil {
-		return Tag{}, false
-	}
-
-	own, macroBase := multiscript.Subtags(composed)
-
-	// The script and region come from the composed tag, never from x/text's
-	// likely-subtags data, which lags CLDR (zh-MY resolves to Hant there): an
-	// unstated script is read from the pinned table instead.
-	_, script, region := composed.Raw()
-	out := Tag{
-		canon:     composed.String(),
-		macroBase: macroBase,
-	}
-	// x/text reports an absent subtag as the zero value, whose String is a
-	// real code ("Zzzz", "ZZ"), so absence is tested on the value. canon is
-	// lang[-Script][-Region], which fixes both offsets.
-	if script != (language.Script{}) {
-		out.scriptAt = uint8(len(own) + 1) //nolint:gosec // a language subtag is at most 8 bytes (RFC 5646)
-	}
-	if region != (language.Region{}) {
-		out.regionAt = uint8(strings.LastIndexByte(out.canon, '-') + 1) //nolint:gosec // canon, lang-Script-Region, is at most 17 bytes
-	}
-	out.script = out.StatedScript()
+	// The key carries only the language, script and region: a variant changes
+	// the language only through an identity alias, already applied, and the
+	// key must survive a round trip (a fuzz run found
+	// Parse("AA-u-0A-0A-u-00-00") re-parsing to something shorter).
+	own, macroBase := multiscript.Subtags(rawBase)
+	out := Tag{macroBase: macroBase}
+	out.canon, out.scriptAt, out.regionAt = canonical(own, script, region)
+	// An unstated script is read from the pinned table, never from x/text's
+	// likely-subtags data, which lags CLDR (zh-MY resolves to Hant there).
+	out.script = script
 	if out.script == "" {
-		out.script = resolveScript(own, out.macroBase, out.Region())
+		out.script = resolveScript(own, out.macroBase, region)
 	}
 	out.multiScript = multiscript.Holds(hasRegionRows, own, out.macroBase)
-	return out, true
+	return out, refusal{}
+}
+
+// maxCanonBytes bounds a canonical form, language[-Script][-Region]: a
+// language subtag of at most 8 bytes (RFC 5646 §2.2.1), then a 4-byte
+// script and a 3-byte region, each after a separator.
+const maxCanonBytes = 8 + 1 + 4 + 1 + 3
+
+// canonical returns the canonical BCP 47 form of a language, script and
+// region, each as x/text spells it and the last two empty when absent, with
+// the offsets of the script and the region in it, 0 for an absent one.
+//
+// It replaces language.Compose: a composed tag reaches x/text's compact
+// core, which packs a script id above 255 into eight bits, so composing
+// ssy-Zmth answers "st".
+func canonical(lang, script, region string) (canon string, scriptAt, regionAt uint8) {
+	var b [maxCanonBytes]byte
+	n := copy(b[:], lang)
+	if script != "" {
+		b[n] = '-'
+		scriptAt = uint8(n + 1) //nolint:gosec // n stays under maxCanonBytes
+		n += 1 + copy(b[n+1:], script)
+	}
+	if region != "" {
+		b[n] = '-'
+		regionAt = uint8(n + 1) //nolint:gosec // n stays under maxCanonBytes
+		n += 1 + copy(b[n+1:], region)
+	}
+	return string(b[:n]), scriptAt, regionAt
 }
 
 // isPrivateUse reports whether a primary language subtag falls in the
@@ -127,9 +171,9 @@ func isPrivateUse(base string) bool {
 // raw does not name a language, so it belongs in package-level tables and
 // tests, never on a path that handles input.
 func MustParse(raw string) Tag {
-	t, ok := Parse(raw)
-	if !ok {
-		panic("langtag: MustParse(" + raw + "): not a language tag")
+	t, r := parse(raw)
+	if !r.ok() {
+		panic(r.err(raw))
 	}
 	return t
 }
@@ -143,7 +187,11 @@ func Valid(raw string) bool {
 }
 
 // String returns the canonical BCP 47 form, or the empty string for the zero
-// Tag.
+// Tag. It is the storage key, and it is not a tag to hand back to x/text:
+// language.Make and language.Parse both lose a script whose id is above 255,
+// so re-parsing "sv-Zmth" with either gives Swahili (golang/go#83581). For
+// localized component names, pass the primary subtag of this string,
+// [Tag.StatedScript] and [Tag.Region] to a display package separately.
 func (t Tag) String() string { return t.canon }
 
 // IsZero reports whether t names no language. Every comparison involving a

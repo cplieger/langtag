@@ -122,6 +122,23 @@ func (g *fakeGo) run(_ context.Context, root string, stdout io.Writer, env []str
 	return nil
 }
 
+// atThePin returns a body for path whose header names the pin, which is
+// what a finished regeneration leaves. A generated file carrying no header
+// keeps a plain body, since nothing in it names a release.
+func atThePin(path string) []byte {
+	g, ok := cldr.GeneratedFile(path)
+	if !ok {
+		return []byte("old " + path)
+	}
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "%s Code generated; DO NOT EDIT.\n\n", g.Comment)
+	for _, line := range g.HeaderLines() {
+		b.WriteString(line + "\n")
+	}
+	fmt.Fprintf(&b, "\nold %s\n", path)
+	return b.Bytes()
+}
+
 func moduleRoot(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -130,7 +147,7 @@ func moduleRoot(t *testing.T) string {
 		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, []byte("old "+path), 0o600); err != nil {
+		if err := os.WriteFile(p, atThePin(path), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -207,6 +224,48 @@ func TestRunAtThePinChangesNothing(t *testing.T) {
 	entries, err := os.ReadDir(out)
 	if err != nil || len(entries) != 1 {
 		t.Errorf("-out holds %v (%v), want proposal.json alone", entries, err)
+	}
+}
+
+// TestRunResumesAnUnfinishedRegeneration checks a tree whose pin already
+// names the release while one generated output does not is finished rather
+// than reported as no change, the state an interrupted regeneration leaves
+// with no stale lock and no filesystem error to show for it. Every output
+// the regeneration writes is a case, because one the staleness check cannot
+// see is one a refresh reports clean.
+func TestRunResumesAnUnfinishedRegeneration(t *testing.T) {
+	t.Parallel()
+	for _, g := range cldr.GeneratedFiles() {
+		t.Run(g.Path, func(t *testing.T) {
+			t.Parallel()
+			api := (&fakeGitHub{t: t, latest: cldr.Release, releases: published(cldr.JSONVersion, "47.0.0")}).serve()
+			root, out, fake := moduleRoot(t), t.TempDir(), movingGo()
+			behind := bytes.Replace(atThePin(g.Path), []byte(g.Inputs[0].SHA256()), []byte("not the pinned digest"), 1)
+			if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(g.Path)), behind, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var w bytes.Buffer
+			if err := run(t.Context(), &w, request{root: root, out: out}, api, fake.run); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(w.String(), "resumed the regeneration at "+cldr.Release) || !strings.Contains(w.String(), g.Path) {
+				t.Errorf("printed %q, want the resumed regeneration naming %s", w.String(), g.Path)
+			}
+			want := []string{"generate ./...", "UPDATE_GOLDEN=1 test -count=1 -run ^TestNamesGolden$ ./names"}
+			if !slices.Equal(fake.calls, want) {
+				t.Errorf("ran %q, want %q: the resume regenerates at the pin the tree already names and never moves it", fake.calls, want)
+			}
+			if changes := readProposal(t, out); !slices.Contains(changes, "scripttable.go") {
+				t.Errorf("proposal.json lists %q, want the paths the regeneration rewrote", changes)
+			}
+			title, body := readOut(t, out)
+			if !strings.HasPrefix(title, "fix: finish regenerating the CLDR data at "+cldr.Release) {
+				t.Errorf("title = %q, want it naming the regeneration it finished", title)
+			}
+			if !strings.Contains(body, g.Path) {
+				t.Errorf("body = %q, want it naming the generated file that did not name the pin", body)
+			}
+		})
 	}
 }
 
@@ -312,7 +371,7 @@ func TestRunRefuses(t *testing.T) {
 		},
 		"the tables fail": {
 			latest: next, releases: published(nextJSON("0.0")), fail: "generate",
-			wantErr: "regenerate the tables: go generate ./...: exit status 1; the names generator also fetches ISO-639-2_utf-8.txt", wantCalls: 3,
+			wantErr: "regenerate the tables: go generate ./...: exit status 1; the names generator also reads ISO-639-2_utf-8.txt", wantCalls: 3,
 		},
 		"the golden fails": {
 			latest: next, releases: published(nextJSON("0.0")), fail: "test",
@@ -440,6 +499,22 @@ func TestGeneratedListsEveryOutput(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "names", "testdata", "names.golden")); err != nil {
 		t.Errorf("generated lists the names golden: %v", err)
+	}
+}
+
+// TestEveryRegeneratedOutputCarriesAHeader checks every path a refresh
+// rewrites, the pin aside, is one cldr.Stale reads a header off, so an
+// output cannot join the regeneration without the header that makes a
+// half-finished run visible.
+func TestEveryRegeneratedOutputCarriesAHeader(t *testing.T) {
+	t.Parallel()
+	checked := []string{}
+	for _, g := range cldr.GeneratedFiles() {
+		checked = append(checked, g.Path)
+	}
+	want := slices.DeleteFunc(slices.Clone(generated), func(p string) bool { return p == pinFile })
+	if !slices.Equal(checked, want) {
+		t.Errorf("cldr.Stale checks %q, refresh regenerates %q", checked, want)
 	}
 }
 

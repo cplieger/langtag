@@ -6,8 +6,6 @@
 // supplementalData.xml SHA-256: 745150ec1408d50e1a272b65654a5dd645f3e60f5cc2898b576f725b28538d1a
 // languageInfo.xml SHA-256: bf1ee4e9947c08fb83c1cd4ab7c49f226d5f31dcb15bb208aaee8457a06a0827
 
-//go:generate go run ./internal/gen/containment
-
 package langtag
 
 // territoryAncestors maps each region CLDR's territoryContainment lists to

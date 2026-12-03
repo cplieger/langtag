@@ -4,9 +4,15 @@ This page covers what `Parse` accepts, how it canonicalizes a tag and what it re
 
 ## What Parse accepts
 
-`Parse` accepts ISO 639-1, ISO 639-2 in its bibliographic or terminological form, ISO 639-3 and BCP 47 tags. It ignores ASCII letter case and surrounding whitespace. It returns `ok == false` instead of an error, because the only recovery from a malformed tag is to ignore it.
+`Parse` accepts ISO 639-1, ISO 639-2 in its bibliographic or terminological form, ISO 639-3 and BCP 47 tags. It ignores ASCII letter case and accepts `_` as a separator wherever `-` may stand. It returns `ok == false` instead of an error, because the only recovery from a malformed tag is to ignore it.
 
-`Valid` gives the same answer as a bool. Use it to check configuration when it loads, so a typo fails at startup. `MustParse` panics on input that names no language, so it belongs in package-level tables and tests, never on a path that handles input.
+`Parse` refuses input longer than 255 bytes, counted before trimming, and never reads past the count. [RFC 5646 §4.4.1](https://www.rfc-editor.org/rfc/rfc5646#section-4.4.1) sets no maximum, and extensions and private use make well-formed tags longer, so the cap sits at the top of the 64 to 255 range. Input over 255 bytes returns at once. For shorter input the cap bounds tokenizing, the duplicate checks and prefix matching, and `x/text` receives at most the 11-byte core, so the cap bounds work rather than judging validity. An over-cap input is refused whole, never cut short.
+
+`Parse` trims the six ASCII whitespace bytes from both ends: tab, line feed, vertical tab, form feed, carriage return and space. Any other byte that is not an ASCII letter, digit, `-` or `_` refuses the input, non-ASCII spaces such as U+00A0 included.
+
+`Valid` gives the same answer as a bool. Use it to check configuration when it loads, so a typo fails at startup.
+
+`MustParse` panics on input that names no language, and its message quotes the input and says why. Over the cap it gives only the input's length, so the raw bytes are not copied into the panic. When the byte scan or the grammar refuses, it also names the subtag or byte and its offset in the input. It belongs in package-level tables and tests, never on a path that handles input.
 
 ## ASCII only
 
@@ -38,16 +44,53 @@ Only the dominant variety folds. `nob` folds onto `no` and `cmn` onto `zh`, whil
 
 `Tag.ISO3` reports the ISO 639-3 code of the tag's own language subtag, before macrolanguage folding: `fra` for `fr-CA`, `nob` for `nb` and `nor` for `no`. Use it for an API that keys on three-letter codes. It is empty for the zero `Tag`.
 
+## Grammar
+
+`Parse` checks the whole input against the language-tag grammar of [RFC 5646 §2.1](https://www.rfc-editor.org/rfc/rfc5646#section-2.1) before it hands anything to `x/text`, and refuses an input with any subtag that fits no production at its position. It keeps the language, extlang, script and region subtags, and syntax-checks then drops every variant, extension and private-use subtag, registered or not.
+
+`x/text` canonicalizes the kept language and region, and validates the script on its own; `Parse` itself checks the structure of the rest, the Prefixes of registered variants, and builds the canonical form. A variant can change the language only through one of the aliases below (`hy-arevmda` is `hyw`), which apply before the variants are dropped. The canonical form is built from the kept subtags only, so it survives a round trip and works as a stored key.
+
+A stated script never travels to `x/text` inside a tag. Its compact core packs a script id into eight bits ([`GetCompactCore`](https://go.googlesource.com/text/+/refs/tags/v0.44.0/internal/language/compact.go)), so a script id above 255 loses its top bit into the language field. `language.Parse("emi-Zmth")` answers `en` and `language.Parse("sv-Zmth")` answers `sw`. `language.Parse("ozm-Zzzz")` answers `pa-Arab`, which states a script the input never named.
+
+`Parse` therefore carries the language, the stated script and the region as separate values through the prefix check, the aliases and the canonical form. `emi-Zmth`, `sv-Zmth`, `ssy-Zmth` and `ozm-Zzzz` keep their language and their script.
+
+| Part | Accepted | Refused |
+| --- | --- | --- |
+| Language | 2 or 3 letters | 4 letters, 5 to 8 letters, digits |
+| Extlang | 3 letters after the language the registry names as its Prefix, through any ISO 639-2 spelling of it (`zho-yue`) | an extlang after another language (`en-yue`), a second extlang |
+| Script, region | 4 letters; 2 letters or 3 digits | a second script or region, either after a variant |
+| Variant | 5 to 8 letters and digits, or a digit then 3 | a repeated variant; a registered variant none of whose registered Prefixes matches the tag (`en-heploc`, `ja-hepburn`, `fr-1996`) |
+| Extension | a singleton then subtags of 2 to 8; `-u-` per [RFC 6067](https://www.rfc-editor.org/rfc/rfc6067); `-t-` per [RFC 6497](https://www.rfc-editor.org/rfc/rfc6497), its source a 2- or 3-letter language, an optional script and region, and unique variants, each checked for shape and free to keep a deprecated spelling (`en-t-iw-m0-ungegn` gives `en`) | a singleton used twice; a `-u-` key used twice (RFC 6067 §2.1), and a `-u-` key with no type, which RFC 6067 allows and langtag refuses; a `-t-` field with no subtags, or used twice; a `-t-` source that is a grandfathered tag (`en-t-en-GB-oed`, `en-t-no-bok`), or has an extlang, a repeated variant or a grandfathered tag's final subtag (`en-t-zh-hakka`); an `m0` digit subtag that is not a date `YYYY`, `YYYYMM` or `YYYYMMDD` ending the field after a mechanism |
+| Private use | `-x-` then subtags of 1 to 8, to the end | `x-…` alone, which names no language |
+
+A registered variant passes when one of its Prefixes matches the canonical language, script, region and earlier variants, read as [RFC 4647](https://www.rfc-editor.org/rfc/rfc4647#section-3.3.2) extended filtering does, so `sl-IT-rozaj` meets the Prefix `sl`. An extlang-form language also meets a Prefix through its own Prefix, so `cmn-Latn-pinyin` meets `zh-Latn`. `sgn` with a region the registry names a sign language for meets a Prefix as that sign language with no region, so `sgn-US-blasl` meets `ase` and gives `ase`.
+
+The registry's grandfathered tags are matched whole, letter case folded. The 17 irregular tags, such as `i-klingon` and `sgn-BE-FR`, are recognised only as the whole input. Of the 9 regular tags, `zh-min`, `no-bok` and `no-nyn` are recognised only whole.
+
+`zh-min-nan` may lead a script, region, variants and extensions. `art-lojban`, `cel-gaulish`, `zh-guoyu`, `zh-hakka` and `zh-xiang` may lead only variants, extensions and private use. `i-default` is refused, because it marks a default for negotiation and names no language. `i-enochian` is refused too: the registry gives it no Preferred-Value, so it names no language `x/text` knows.
+
+## Aliases
+
+After `x/text` canonicalizes the kept core, `Parse` applies three kinds of alias that change the language, generated from pinned data as [Data sources](data-sources.md#language-subtag-registry) describes:
+
+- The registry's 19 redundant `sgn-XX` tags, whose region names one sign language: `sgn-US` is `ase` and `sgn-GB` is `bfi`. A stated script is kept (`sgn-Latn-US` is `ase-Latn`). The region is read after `x/text` canonicalizes it, so any region spelling it folds onto one of the 19 takes the alias too: `sgn-UK` and `sgn-826` are `bfi`, `sgn-DD` is `gsg` and `sgn-FX` is `fsl`.
+- CLDR's language-changing variant aliases from `supplementalMetadata.xml`: `hy-arevmda` is `hyw` and `nor-bokmal` is `nb`, keeping the script and region. When an input carries two of these variants, the first one written decides, so `no-bokmal-nynorsk` is `nb` and `no-nynorsk-bokmal` is `nn`.
+- CLDR's `aaland` region alias: `sv-aaland` is `sv-AX`, while a region the input states wins, so `sv-FI-aaland` is `sv-FI`. A region `x/text` supplies does not, so `mo-aaland` is `ro-AX`.
+
+No other CLDR alias is applied, except CLDR's one script alias, `Qaai` to `Zinh`, which `Parse` applies to a stated script itself (`en-Qaai` is `en-Zinh`). An irregular grandfathered tag takes the registry's Preferred-Value through `x/text`, where the registry gives it one. A regular one takes its Preferred-Value from the registry table, or for `zh-min` and `cel-gaulish`, which the registry leaves without one, the language CLDR gives them (`nan` and `xtg`).
+
+The registry gives `i-mingo` no Preferred-Value, so it specifies no identity for it. `x/text` answers `see-x-i-mingo`, and `Parse` drops the private-use subtags, so `i-mingo` and `see` share one stored key. That identity is langtag's own, not the registry's.
+
 ## What Parse rejects
 
 `Parse` returns `ok == false` and the zero `Tag` for these inputs:
 
-- the empty string
+- the empty string, or ASCII whitespace alone
+- input over 255 bytes, or holding a byte other than an ASCII letter, digit, `-` or `_`
+- input the grammar above refuses
 - the placeholder subtags that name no language, which are `und`, `zxx`, `mul` and `mis`
 - private-use subtags, `qaa` through `qtz`
-- anything the IANA Language Subtag Registry does not know
-
-`Parse` discards variant and extension subtags, such as `-u-`, `-t-`, `-x-` and `ca-valencia`, because none of them changes which language a track is in. It builds the tag from the language, script and region only, so the canonical form survives a round trip and works as a stored key.
+- a language, script or region subtag that `x/text`'s copy of the IANA Language Subtag Registry does not know
 
 ## The zero Tag
 

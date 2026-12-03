@@ -1,0 +1,4 @@
+# The copies hold the publishers' exact bytes, which the pin hashes:
+# no line-ending conversion.
+* -text
+.gitattributes text eol=lf

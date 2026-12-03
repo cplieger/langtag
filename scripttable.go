@@ -4,8 +4,6 @@
 // CLDR tag: release-49
 // SHA-256: 114019e183cffd98262c8c137d40d215124f80d9ba474a594d6ffa1b551b0a96
 
-//go:generate go run ./internal/gen/likely
-
 package langtag
 
 const (

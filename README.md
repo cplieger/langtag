@@ -102,7 +102,8 @@ For audio, stop at `TierOtherScript` or closer, because the table tiers are clai
 - Readers of some languages are also literate in another, as Catalan readers are in Spanish. langtag offers such a substitute only at `TierSharedLiteracy` and ships Catalan to Spanish as its one entry. To let English stand in for Tamil, add that entry with `WithFallbacks`.
 - It cannot tell an audio track from a subtitle track. You pick the floor for each.
 - It has no collation, formatting, content negotiation, `Accept-Language` parsing or numeric distance between tiers.
-- It ships English names only, in the `names` package. For names in other languages, import [`x/text/language/display`](https://pkg.go.dev/golang.org/x/text/language/display), which adds about 2.5 MB to a binary.
+- It ships English names only, in the `names` package. For names in other languages, import [`x/text/language/display`](https://pkg.go.dev/golang.org/x/text/language/display), which adds about 2.5 MB to a binary. Keep the langtag string as the stored key and do not convert it back with `language.Make` or `language.Parse`. Both lose a script whose id is above 255, so `sv-Zmth` reaches the display package as Swahili, with no error from `language.Parse`. Pass the primary subtag of the langtag string, `StatedScript()` and `Region()` to it separately. The cause is upstream, tracked as [golang/go#83581](https://github.com/golang/go/issues/83581).
+- `names.English` returns `ok == false` for a language none of its three sources names: CLDR's English locale, the ISO 639-2 file and the IANA Language Subtag Registry, which contributes the nineteen sign languages alone. Show `t.String()` when it does, or a picker drops those tracks.
 
 [Non-goals](docs/non-goals.md) gives the reasons.
 
@@ -112,7 +113,8 @@ For audio, stop at `TierOtherScript` or closer, because the table tiers are clai
 - [How the tiers work](docs/tiers.md) explains the tier order, the direction of a match, the regional standards, the script pairs, unknown scripts, the coverage predicates and floors.
 - [The cross-language table](docs/fallback-table.md) lists the eight shipped entries, how to replace them and how to propose one.
 - [Non-goals](docs/non-goals.md) explains what langtag does not do and why.
-- [Data sources](docs/data-sources.md) names the pinned CLDR and ISO 639-2 files behind the generated tables and how they are regenerated.
+- [Data sources](docs/data-sources.md) names the pinned CLDR, ISO 639-2 and IANA registry files behind the generated tables and how they are regenerated.
+- [Migrating](docs/migrating.md) lists, for each release that changes what `Parse` returns, every changed input and how to re-derive stored keys.
 
 ## Contributing
 

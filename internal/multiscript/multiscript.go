@@ -9,13 +9,14 @@ import (
 	"golang.org/x/text/language"
 )
 
-// Subtags returns t's primary language subtag and that subtag after
+// Subtags returns base's primary language subtag and that subtag after
 // macrolanguage folding (kmr and ku, cmn and zh): the two keys a tag's script
 // lookup and its MultiScript answer read.
-func Subtags(t language.Tag) (own, macro string) {
-	base, _, _ := t.Raw()
-	// Canonicalize returns a nil error on every path in x/text v0.43.0:
-	// https://cs.opensource.google/go/x/text/+/refs/tags/v0.43.0:language/language.go
+func Subtags(base language.Base) (own, macro string) {
+	// The composed tag carries no script, so the fold cannot read a script
+	// x/text packed into the language field, and both dropped errors are
+	// nil for every base ParseBase accepts (TestComposeAndFoldKeepEveryBase).
+	t, _ := language.Compose(base)
 	folded, _ := language.Macro.Canonicalize(t)
 	macroBase, _, _ := folded.Raw()
 	return base.String(), macroBase.String()
@@ -40,7 +41,8 @@ func Languages(hasRegionRows func(language string) bool) []string {
 		if err != nil {
 			continue
 		}
-		if own, macro := Subtags(t); Holds(hasRegionRows, own, macro) {
+		base, _, _ := t.Raw()
+		if own, macro := Subtags(base); Holds(hasRegionRows, own, macro) {
 			out = append(out, own)
 		}
 	}

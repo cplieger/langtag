@@ -270,3 +270,43 @@ func TestParseTierFoldsASCIIOnly(t *testing.T) {
 		}
 	})
 }
+
+// TestParseRefusesNonASCIISpace pins that the trim is ASCII-only: a Unicode
+// space at either end is a byte RFC 5646 §2.1 does not allow, so the input
+// is refused rather than trimmed.
+func TestParseRefusesNonASCIISpace(t *testing.T) {
+	t.Parallel()
+	for _, space := range []string{"\u00a0", "\u2007", "\u3000"} {
+		for _, raw := range []string{space + "en", "en" + space} {
+			if got, ok := langtag.Parse(raw); ok {
+				t.Errorf("Parse(%+q) = %q, want refused: only ASCII whitespace is trimmed", raw, got)
+			}
+		}
+	}
+}
+
+// TestParseTrimsEveryASCIISpace pins the trim's accepted set, which
+// TestParseRefusesNonASCIISpace cannot: each of the six bytes
+// strings.TrimSpace treats as ASCII space is cut from either end of a tag,
+// and none of them is allowed inside one, since the trim removes
+// surrounding whitespace rather than ignoring whitespace.
+func TestParseTrimsEveryASCIISpace(t *testing.T) {
+	t.Parallel()
+	for _, space := range []string{" ", "\t", "\n", "\v", "\f", "\r"} {
+		for _, raw := range []string{
+			space + "en",
+			"en" + space,
+			space + "en" + space,
+			space + space + "en" + space + space,
+		} {
+			if got, ok := langtag.Parse(raw); !ok || got.String() != "en" {
+				t.Errorf("Parse(%+q) = (%q, %v), want %q: the byte is ASCII whitespace the trim cuts", raw, got, ok, "en")
+			}
+		}
+		for _, raw := range []string{"e" + space + "n", "en" + space + "-US", "en-" + space + "US"} {
+			if got, ok := langtag.Parse(raw); ok {
+				t.Errorf("Parse(%+q) = %q, want refused: ASCII whitespace is trimmed, not ignored", raw, got)
+			}
+		}
+	}
+}

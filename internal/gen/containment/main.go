@@ -17,7 +17,6 @@ import (
 	"go/format"
 	"maps"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -35,13 +34,13 @@ const (
 )
 
 func main() {
-	if err := run(context.Background(), ".", cldr.Read); err != nil {
+	if err := run(context.Background(), ".", cldr.Reader(".")); err != nil {
 		fmt.Fprintln(os.Stderr, "containment:", err)
 		os.Exit(1)
 	}
 }
 
-// readFunc returns a file at the pin, refusing other bytes; cldr.Read
+// readFunc returns a file at the pin, refusing other bytes; cldr.Reader
 // outside tests.
 type readFunc func(ctx context.Context, f cldr.File) ([]byte, error)
 
@@ -60,7 +59,7 @@ func run(ctx context.Context, dir string, read readFunc) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, tableFile), table, 0o600)
+	return cldr.WriteFiles(dir, []cldr.Output{{Path: tableFile, Body: table}})
 }
 
 type group struct {
@@ -125,7 +124,7 @@ func generate(supplemental, languageInfo []byte, release string) ([]byte, error)
 	fmt.Fprintf(&b, "// Source: %s\n", cldr.LanguageInfo.URL(pin))
 	fmt.Fprintf(&b, "// CLDR tag: %s\n", release)
 	fmt.Fprintf(&b, "// %s SHA-256: %s\n// %s SHA-256: %s\n\n", cldr.SupplementalData.Base(), cldr.SHA256(supplemental), cldr.LanguageInfo.Base(), cldr.SHA256(languageInfo))
-	b.WriteString("//go:generate go run ./internal/gen/containment\n\npackage langtag\n\n")
+	b.WriteString("package langtag\n\n")
 	b.WriteString("// territoryAncestors maps each region CLDR's territoryContainment lists to\n")
 	b.WriteString("// every group holding it, directly or through another group. Grouping and\n")
 	b.WriteString("// deprecated rows count like any other.\n")

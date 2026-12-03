@@ -1,8 +1,10 @@
 // Command pin writes internal/gen/cldr/cldr.go, the one pin every langtag
-// table generator reads, fetching each file it pins to record its SHA-256.
+// table generator reads, fetching each file it pins to record its SHA-256,
+// and the copy of each unversioned file it re-pins under internal/gen/cldr/pinned.
 //
 //	go run ./internal/gen/pin -release <tag> -json <cldr-json release>  move the CLDR pin
 //	go run ./internal/gen/pin -iso                                      re-pin the ISO 639-2 file today
+//	go run ./internal/gen/pin -registry                                 re-pin the IANA Language Subtag Registry
 //
 // Run from the module root, then go generate ./... to regenerate the tables.
 package main
@@ -14,8 +16,8 @@ import (
 	"flag"
 	"fmt"
 	"go/format"
+	"maps"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/cplieger/langtag/v3/internal/gen/cldr"
@@ -28,38 +30,53 @@ func main() {
 	release := flag.String("release", "", "move the pin to this CLDR release tag")
 	jsonVersion := flag.String("json", "", "with -release, the cldr-json release packaging it")
 	iso := flag.Bool("iso", false, "fetch the ISO 639-2 file again and pin it at today's date")
+	registry := flag.Bool("registry", false, "fetch the IANA Language Subtag Registry again and pin it")
 	flag.Parse()
 	today := time.Now().UTC().Format(time.DateOnly)
-	if err := run(context.Background(), ".", request{release: *release, jsonVersion: *jsonVersion, today: today, iso: *iso}, cldr.Get); err != nil {
+	req := request{release: *release, jsonVersion: *jsonVersion, today: today, iso: *iso, registry: *registry}
+	if err := run(context.Background(), ".", req, cldr.Get); err != nil {
 		fmt.Fprintln(os.Stderr, "pin:", err)
 		os.Exit(1)
 	}
 }
 
 // request is what one run moves: the CLDR pin to release and jsonVersion
-// when release is set, and the ISO 639-2 pin to today when iso is.
+// when release is set, the ISO 639-2 pin to today when iso is, and the
+// registry's pin when registry is.
 type request struct {
 	release, jsonVersion, today string
-	iso                         bool
+	iso, registry               bool
+}
+
+// moves reports whether req re-pins f, an unversioned file.
+func (req request) moves(f cldr.File) bool {
+	return (f == cldr.ISO6392 && req.iso) || (f == cldr.Registry && req.registry)
 }
 
 // getFunc returns a file at a pin without checking it; cldr.Get outside
 // tests.
 type getFunc func(ctx context.Context, f cldr.File, p cldr.Pin) ([]byte, error)
 
-// run writes root's pin file for req, fetching every file whose pin moves.
-// It refuses a cldr-json release that does not package the CLDR release, and
-// writes nothing when any fetch fails, as when cldr-json lacks the release.
+// run writes root's pin file for req, and the copy of each unversioned file
+// whose pin moves, fetching every file whose pin moves.
+// It refuses a cldr-json release that does not package the CLDR release, a
+// pin file holding anything but the compiled pin its update was built from,
+// and writes nothing when any fetch fails, as when cldr-json lacks the
+// release.
 func run(ctx context.Context, root string, req request, get getFunc) error {
 	next, err := req.pin()
 	if err != nil {
 		return err
 	}
 	fetched := cldr.ISOFetched
-	sums := make(map[string]string, len(cldr.Files()))
+	compiled := make(map[string]string, len(cldr.Files()))
 	for _, f := range cldr.Files() {
-		sums[f.Name()] = f.SHA256()
-		if (f.Versioned() && req.release == "") || (!f.Versioned() && !req.iso) {
+		compiled[f.Name()] = f.SHA256()
+	}
+	sums := maps.Clone(compiled)
+	var outs []cldr.Output
+	for _, f := range cldr.Files() {
+		if (f.Versioned() && req.release == "") || (!f.Versioned() && !req.moves(f)) {
 			continue
 		}
 		b, getErr := get(ctx, f, next)
@@ -67,6 +84,9 @@ func run(ctx context.Context, root string, req request, get getFunc) error {
 			return getErr
 		}
 		sums[f.Name()] = cldr.SHA256(b)
+		if !f.Versioned() {
+			outs = append(outs, cldr.Output{Path: f.CopyPath(), Body: b})
+		}
 	}
 	if req.iso {
 		fetched = req.today
@@ -75,15 +95,23 @@ func run(ctx context.Context, root string, req request, get getFunc) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(root, filepath.FromSlash(pinFile)), src, 0o600)
+	// Every sum this update keeps comes from the compiled pin, so the
+	// publication refuses unless the pin file still holds it. Two runs
+	// moving different files would otherwise each restore the other's old
+	// sum, and the second would report success.
+	was, err := render(cldr.Pinned(), cldr.ISOFetched, compiled)
+	if err != nil {
+		return err
+	}
+	return cldr.WriteFiles(root, append(outs, cldr.Output{Path: pinFile, Body: src, Was: was}))
 }
 
 // pin returns the CLDR pin req moves to, refusing a request that moves
 // nothing or names a cldr-json release without its CLDR release.
 func (req request) pin() (cldr.Pin, error) {
 	switch {
-	case req.release == "" && !req.iso:
-		return cldr.Pin{}, errors.New("nothing to move: give -release and -json, or -iso")
+	case req.release == "" && !req.iso && !req.registry:
+		return cldr.Pin{}, errors.New("nothing to move: give -release and -json, -iso or -registry")
 	case req.release == "" && req.jsonVersion != "":
 		return cldr.Pin{}, errors.New("-json needs -release, the CLDR release it packages")
 	case req.release == "":

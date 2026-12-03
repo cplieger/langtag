@@ -20,4 +20,6 @@ var sums = map[string]string{
 	"cldr-json/cldr-localenames-full/main/en/territories.json":        "1326fb3bcdf8b8cf63df73ea02ea7f8bf7a8362cbb60bd12bcdb53f3ad22bf04",
 	"cldr-json/cldr-localenames-full/main/en/localeDisplayNames.json": "0e4e701b5224f121652a1afbe162b7884ad21efc189bb4477bbe454f17c9d48b",
 	"ISO-639-2_utf-8.txt":                                             "42b71885e4dc885559fda5ad059fd81838cf4782cedb5fd08cc3431f7d067371",
+	"common/supplemental/supplementalMetadata.xml":                    "b06614fc2c9aab3b9a9f7e8bf9328f4f7a95d89b2d2dbb300d0caff0f885c164",
+	"language-subtag-registry":                                        "8ac4e58567593c96e9e6d66e2017dbb8d3953dbcb42fe32ecd3b3fccdfdaba7b",
 }
