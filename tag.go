@@ -145,6 +145,12 @@ const maxCanonBytes = 8 + 1 + 4 + 1 + 3
 // core, which packs a script id above 255 into eight bits, so composing
 // ssy-Zmth answers "st".
 func canonical(lang, script, region string) (canon string, scriptAt, regionAt uint8) {
+	// A bare language is lang itself, which points into x/text's static
+	// table: returning it skips the copy below, the only allocation the
+	// commonest tag shape would otherwise pay here.
+	if script == "" && region == "" {
+		return lang, 0, 0
+	}
 	var b [maxCanonBytes]byte
 	n := copy(b[:], lang)
 	if script != "" {
