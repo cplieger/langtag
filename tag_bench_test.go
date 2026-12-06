@@ -76,8 +76,8 @@ func TestParseRejectsBlankInputWithoutAllocating(t *testing.T) {
 }
 
 // TestParseAllocations pins Parse's allocation count per region shape: a
-// numeric region (es-419) and an alpha one (pt-BR) take different x/text
-// paths, so a regression in one hides in the other's count. A lower count
+// numeric region (es-419), an alpha one (pt-BR) and none (eng) take
+// different paths, so a regression in one hides in another's count. A lower count
 // after a dependency bump is a win: lower the pin to it.
 func TestParseAllocations(t *testing.T) {
 	cases := map[string]struct {
@@ -92,6 +92,7 @@ func TestParseAllocations(t *testing.T) {
 	}{
 		"numeric region": {raw: "es-419", want: 8, raceSlack: 1},
 		"alpha region":   {raw: "pt-BR", want: 4},
+		"no region":      {raw: "eng", want: 3},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
