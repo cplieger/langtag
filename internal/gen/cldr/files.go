@@ -2,15 +2,6 @@
 // release, its cldr-json release and the SHA-256 of every input file, held
 // in cldr.go, which go run ./internal/gen/pin writes. Every generator reads
 // its inputs through Reader, so every table comes from one release.
-//
-// WriteFiles publishes a generated set so that every previous body survives
-// a failure or an interruption, and six defects in that guarantee have had
-// one shape: a predicate or a cleanup step read an error it could not
-// interpret as a benign answer, so a missing fsync counted as durability,
-// an absent destination as nothing to adopt, a fixed backup name as free to
-// overwrite, a failed restore as a completed one and a failed lstat as no
-// backup held. A call added to the publication path reports an error it
-// cannot interpret, and never answers it as an absence.
 package cldr
 
 import (
@@ -25,7 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
+	"strconv"
 
 	"github.com/cplieger/langtag/v3/internal/gen/fetch"
 )
@@ -138,385 +129,99 @@ type Output struct {
 	Path string
 	Body []byte
 	// Was, when not nil, is the body the generator built Body from. The
-	// publication refuses under its lock unless Path still holds those
-	// bytes, which is what stops a generator whose update came from the
-	// compiled tables from restoring a value another run has moved.
+	// publication refuses unless Path still holds those bytes, which is
+	// what stops a generator whose update came from the compiled tables
+	// from restoring a value another run has moved.
 	Was []byte
 }
 
-// The filesystem calls the publication path makes, as package variables so
-// that WriteFiles' failure tests can fail one call at one destination and
-// read the state that error return leaves. A test that swaps one does not
-// run in parallel.
-var (
-	rename    = os.Rename
-	remove    = os.Remove
-	lstat     = os.Lstat
-	openRead  = os.Open
-	readFile  = os.ReadFile
-	createNew = os.OpenFile
-	chmod     = os.Chmod
-	link      = os.Link
-	syncDir   = persistDir
-)
+// rename is the publication's install step, as a package variable so that a
+// test can fail it and read the state that leaves. A test that swaps it does
+// not run in parallel.
+var rename = os.Rename
 
-// lockFile is the publication lock's name under the root.
-const lockFile = ".generate.lock"
-
-// The steps syncDir persists the entries of, each named in its refusal and
-// the name a failure test fails that sync under.
-const (
-	stepLocked     = "taking the lock"
-	stepKept       = "keeping the destinations aside"
-	stepInstalled  = "installing the set"
-	stepDropped    = "dropping the backups"
-	stepRolledBack = "rolling the publication back"
-	stepUnlocked   = "releasing the lock"
-)
-
-// WriteFiles writes outs under root as one publication, and two cannot
-// interleave.
+// WriteFiles writes outs under root. Every destination is validated and
+// every body written in a temporary directory before the first rename, so a
+// refusal or a failure while building leaves the tree as it was, and one
+// rename replaces a whole file.
 //
-// Every destination is validated before any is replaced and kept in place
-// while its previous bytes are reachable under a second name, so an error
-// or an interruption leaves each one holding a whole body and the tree it
-// belongs to compiling. A rollback restores what it replaced and names
-// what it could not. Every rename is persisted before it is relied on.
-func WriteFiles(root string, outs []Output) (err error) {
-	unlock, err := lockRoot(root)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, unlock()) }()
-	dests, held, err := destinations(root, outs)
-	if err != nil {
-		return err
-	}
-	err = sweepStaged(dests)
-	if err != nil {
-		return err
-	}
-	staged, err := stageAll(dests, outs)
-	defer func() {
-		for _, tmp := range staged {
-			_ = remove(tmp)
-		}
-	}()
-	if err != nil {
-		return err
-	}
-	return publish(dests, held, staged)
-}
-
-// destinations returns each out's path under root and whether a regular
-// file already holds it, refusing one that is neither absent nor a regular
-// file this process can read, and one holding bytes other than those its
-// update was built from, before any destination is replaced.
-func destinations(root string, outs []Output) (dests []string, held []bool, err error) {
-	dests = make([]string, len(outs))
-	held = make([]bool, len(outs))
+// A failure part way through the renames leaves the set half published,
+// which git shows and git checkout undoes.
+func WriteFiles(root string, outs []Output) error {
+	dests := make([]string, len(outs))
 	for i, o := range outs {
 		dests[i] = filepath.Join(root, filepath.FromSlash(o.Path))
-		there, err := replaceable(dests[i], o.Was)
-		if err != nil {
-			return nil, nil, err
+		if err := checkDestination(dests[i], o.Was); err != nil {
+			return err
 		}
-		held[i] = there
 	}
-	return dests, held, nil
-}
-
-// stageAll writes every body beside its destination and returns the staged
-// paths, those written before a failure included, for the caller to remove.
-func stageAll(dests []string, outs []Output) ([]string, error) {
-	staged := make([]string, 0, len(outs))
-	for i, o := range outs {
-		tmp, err := stage(dests[i], o.Body)
-		if err != nil {
-			return staged, err
-		}
-		staged = append(staged, tmp)
+	// The temporary directory lives under root so that every rename out of
+	// it stays on one filesystem.
+	dir, err := os.MkdirTemp(root, ".generate-")
+	if err != nil {
+		return err
 	}
-	return staged, nil
-}
-
-// publish replaces each destination with its staged file, keeping each in
-// place while its previous bytes are reachable under a second name, and
-// puts back what it replaced on a failure. Every backup is in place, and
-// persisted, before the first destination is replaced.
-func publish(dests []string, held []bool, staged []string) error {
-	backups := make([]string, 0, len(dests))
-	for i := range dests {
-		backup, err := keep(dests[i], held[i])
-		if err != nil {
-			return errors.Join(err, putBack(dests[:i], backups))
-		}
-		backups = append(backups, backup)
-	}
-	// A backup's directory entry has to outlive a crash before the rename
-	// that makes it the only name for a destination's previous bytes.
-	if err := persistAll(dests, stepKept); err != nil {
-		return errors.Join(err, putBack(dests, backups))
+	defer func() { _ = os.RemoveAll(dir) }()
+	staged, err := stageAll(dir, outs)
+	if err != nil {
+		return err
 	}
 	for i := range dests {
 		if err := rename(staged[i], dests[i]); err != nil {
-			return errors.Join(err, putBack(dests, backups))
+			return err
 		}
-	}
-	if err := persistAll(dests, stepInstalled); err != nil {
-		return errors.Join(err, putBack(dests, backups))
-	}
-	if err := dropBackups(backups); err != nil {
-		return err
-	}
-	return persistAll(dests, stepDropped)
-}
-
-// dropBackups removes the backups a landed set no longer needs, naming one
-// it could not remove: a backup left behind a nil error would be replaced
-// by the next publication with nothing to tell the operator it was there.
-func dropBackups(backups []string) error {
-	var errs []error
-	for _, backup := range backups {
-		if backup == "" {
-			continue
-		}
-		if err := remove(backup); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			errs = append(errs, fmt.Errorf("%w; the set is published, so remove %s before the next generator run", err, backup))
-		}
-	}
-	return errors.Join(errs...)
-}
-
-// persistAll persists the directory entries each parent of dests holds
-// after step, every parent once.
-func persistAll(dests []string, step string) error {
-	var errs []error
-	for _, dir := range parents(dests) {
-		if err := syncDir(dir, step); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	return errors.Join(errs...)
-}
-
-// parents returns each distinct directory holding one of dests, in the
-// order dests names them.
-func parents(dests []string) []string {
-	var dirs []string
-	for _, dest := range dests {
-		if dir := filepath.Dir(dest); !slices.Contains(dirs, dir) {
-			dirs = append(dirs, dir)
-		}
-	}
-	return dirs
-}
-
-// persistDir persists the entries dir holds after step, naming both in its
-// refusal. Syncing a file does not persist the directory entry naming it,
-// so without this a crash can leave a directory holding neither the name a
-// rename moved away from nor the one it moved to.
-func persistDir(dir, step string) error {
-	f, err := openRead(dir)
-	if err != nil {
-		return fmt.Errorf("%w; a crash loses what %s wrote in it until its entries are persisted", err, step)
-	}
-	err = f.Sync()
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return fmt.Errorf("%w; %s's entries are not persisted after %s, so a crash can undo it", err, dir, step)
 	}
 	return nil
 }
 
-// lockRoot takes root's publication lock and returns the release. A lock
-// left by an interrupted run blocks the next one, which names it.
-func lockRoot(root string) (func() error, error) {
-	lock := filepath.Join(root, lockFile)
-	f, err := createNew(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("publication lock: %w; remove %s when no generator is running", err, lock)
-	}
-	_ = f.Close()
-	release := func() error {
-		if err := remove(lock); err != nil {
-			return fmt.Errorf("%w; the next generator run refuses under it, so remove %s", err, lock)
-		}
-		return syncDir(root, stepUnlocked)
-	}
-	// An unpersisted lock is one a crash removes, letting a second
-	// generator replace files while this one is still publishing.
-	if err := syncDir(root, stepLocked); err != nil {
-		return nil, errors.Join(err, release())
-	}
-	return release, nil
-}
-
-// replaceable reports whether a regular file already holds dest, refusing
-// one that is neither absent nor a regular file this process can read, and
-// one holding bytes other than the was its update was built from, before
-// any destination is replaced.
-func replaceable(dest string, was []byte) (bool, error) {
-	fi, err := lstat(dest)
+// checkDestination refuses a destination that is neither absent nor a
+// regular file, and one holding bytes other than the was its update was
+// built from.
+func checkDestination(dest string, was []byte) error {
+	fi, err := os.Lstat(dest)
 	if errors.Is(err, fs.ErrNotExist) {
 		if was != nil {
-			return false, fmt.Errorf("%s is absent and this update was built from its bytes, so another generator run moved it; run the command again", dest)
+			return fmt.Errorf("%s is absent and this update was built from its bytes, so another generator run moved it; run the command again", dest)
 		}
-		return false, nil
+		return nil
 	}
 	if err != nil {
-		return false, err
+		return err
 	}
 	if !fi.Mode().IsRegular() {
-		return false, fmt.Errorf("%s is not a regular file", dest)
+		return fmt.Errorf("%s is not a regular file", dest)
 	}
-	body, err := readFile(dest)
+	if was == nil {
+		return nil
+	}
+	body, err := os.ReadFile(dest)
 	if err != nil {
-		return false, err
+		return err
 	}
-	if was != nil && !bytes.Equal(body, was) {
-		return false, fmt.Errorf("%s no longer holds the bytes this update was built from, so another generator run moved it; rebuild and run the command again to update %s from what it holds now", dest, dest)
+	if !bytes.Equal(body, was) {
+		return fmt.Errorf("%s no longer holds the bytes this update was built from, so another generator run moved it; rebuild and run the command again to update %s from what it holds now", dest, dest)
 	}
-	return true, nil
+	return nil
 }
 
-// stagedName is the name stage writes beside dest. A publication holds
-// root's lock, so one name per destination cannot collide with another
-// run's, and an interruption leaves a name the next publication knows to
-// remove rather than litter beside the generated tables.
-func stagedName(dest string) string {
-	return filepath.Join(filepath.Dir(dest), "."+filepath.Base(dest)+".staged")
-}
-
-// sweepStaged removes the staged file an interrupted publication left
-// beside each destination. It holds a body that was never published, and
-// the previous bytes a recovery needs are at the destination or in its
-// backup, so nothing is lost with it.
-func sweepStaged(dests []string) error {
-	var errs []error
-	for _, dest := range dests {
-		if err := remove(stagedName(dest)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			errs = append(errs, err)
+// stageAll writes every body in dir, named by its index so that two
+// destinations sharing a base name cannot collide, and returns the staged
+// paths in outs' order.
+func stageAll(dir string, outs []Output) ([]string, error) {
+	staged := make([]string, len(outs))
+	for i, o := range outs {
+		staged[i] = filepath.Join(dir, strconv.Itoa(i))
+		//nolint:gosec // G306: a generated table committed to the repo is world-readable.
+		if err := os.WriteFile(staged[i], o.Body, 0o644); err != nil {
+			return nil, err
+		}
+		// WriteFile's mode is masked by the umask the generator ran under,
+		// and a published table is readable by every reader of the repo.
+		if err := os.Chmod(staged[i], 0o644); err != nil {
+			return nil, err
 		}
 	}
-	return errors.Join(errs...)
-}
-
-// stage writes body to a new file beside dest and returns its path.
-func stage(dest string, body []byte) (string, error) {
-	name := stagedName(dest)
-	f, err := createNew(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
-	if err != nil {
-		return "", err
-	}
-	_, err = f.Write(body)
-	if err == nil {
-		// A published generated file is readable by every reader of the
-		// repo, whatever umask the generator ran under, and the mode has to
-		// be in place before the sync that persists the file.
-		err = chmod(name, 0o644)
-	}
-	if err == nil {
-		// Without this the rename can publish a name whose body a crash
-		// never wrote, which is neither the previous file nor the new one.
-		err = f.Sync()
-	}
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		_ = remove(name)
-		return "", err
-	}
-	return name, nil
-}
-
-// backupName is the name keep links dest to, beside it.
-func backupName(dest string) string {
-	return filepath.Join(filepath.Dir(dest), "."+filepath.Base(dest)+".backup")
-}
-
-// keep links dest to its backup and returns the backup's path, so dest
-// stays in place holding a whole body while its previous bytes are
-// reachable under a second name and publish replaces dest atomically. held
-// says whether a regular file is there: when none is, keep returns the
-// backup an interrupted earlier publication left, that destination's only
-// name for its previous bytes, and "" when nothing holds it. A backup
-// beside a destination that is there is removed first, since dest holds a
-// whole body and the backup is no longer the only name for anything.
-func keep(dest string, held bool) (string, error) {
-	stale, blocked, err := heldBackup(dest)
-	if err != nil {
-		return "", err
-	}
-	if !held {
-		return stale, nil
-	}
-	backup := backupName(dest)
-	if blocked {
-		return "", fmt.Errorf("%s is not a regular file, so %s's previous bytes cannot be kept beside it; move it aside and run the command again", backup, dest)
-	}
-	if stale != "" {
-		if err := remove(stale); err != nil {
-			return "", err
-		}
-	}
-	if err := link(dest, backup); err != nil {
-		return "", err
-	}
-	return backup, nil
-}
-
-// heldBackup returns dest's backup when a regular file holds that name and
-// "" when nothing does, and reports as blocked a name something that is not
-// a regular file holds: never previous bytes to adopt, and never a name a
-// publication may link over. A failed lstat is a refusal, not an absence:
-// answering "no backup" there would let the publication write dest over
-// the only name its previous bytes have left.
-func heldBackup(dest string) (backup string, blocked bool, err error) {
-	name := backupName(dest)
-	fi, err := lstat(name)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, fmt.Errorf("%w; it may hold %s's previous bytes, which republishing would destroy", err, dest)
-	}
-	if !fi.Mode().IsRegular() {
-		return "", true, nil
-	}
-	return name, false, nil
-}
-
-// putBack restores each of dests from its backup, removing a destination
-// that did not exist before. The backup is a second name for the previous
-// bytes, so the restore is a rename that does nothing where the
-// destination still holds them, and the name it then leaves behind is
-// dropped. A restore that fails leaves the destination's previous bytes in
-// its backup, and the error names the backup and where the bytes belong,
-// because no later step removes a backup a rollback could not consume.
-func putBack(dests, backups []string) error {
-	var errs []error
-	for i, dest := range dests {
-		if backups[i] == "" {
-			if err := remove(dest); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				errs = append(errs, err)
-			}
-			continue
-		}
-		if err := rename(backups[i], dest); err != nil {
-			errs = append(errs, fmt.Errorf("%w; %s still holds %s's previous bytes", err, backups[i], dest))
-			continue
-		}
-		if err := remove(backups[i]); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			errs = append(errs, fmt.Errorf("%w; it is a second name for %s's restored bytes, so remove %s before the next generator run", err, dest, backups[i]))
-		}
-	}
-	// A rollback a crash can undo is not one, so it is persisted like the
-	// publication it reverses.
-	return errors.Join(errors.Join(errs...), persistAll(dests, stepRolledBack))
+	return staged, nil
 }
 
 // Get returns f at p without checking its SHA-256: the bytes of a release
