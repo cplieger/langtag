@@ -1,4 +1,4 @@
-# langtag English names, generated from CLDR en, the ISO 639-2 file and the IANA Language Subtag Registry, which contributes the nineteen sign languages alone.
+# langtag English names, generated from CLDR en, the ISO 639-2 file and the IANA Language Subtag Registry, which contributes sign-language names alone.
 # Regenerate with UPDATE_GOLDEN=1 go test -run TestNamesGolden ./names
 # cldr-json tag: 49.0.0
 # languages.json SHA-256: 6180f817207decbc0f9cd0deb34ed0bad3256ff4d03c3c4252706285e8636b88

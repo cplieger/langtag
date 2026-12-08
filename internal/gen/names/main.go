@@ -174,15 +174,19 @@ func signLanguages(reg []byte) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	described, preferred := signLanguageRecords(recs)
-	if len(preferred) == 0 {
+	regions, err := iana.SignLanguages(recs)
+	if err != nil {
+		return nil, err
+	}
+	if len(regions) == 0 {
 		return nil, errors.New("the registry names no sign language for a redundant sgn tag")
 	}
-	out := make(map[string]string, len(preferred))
-	for sub, tag := range preferred {
+	described := languageDescriptions(recs)
+	out := make(map[string]string, len(regions))
+	for region, sub := range regions {
 		descriptions := described[sub]
 		if len(descriptions) == 0 {
-			return nil, fmt.Errorf("redundant %s prefers %s, which the registry describes as no language", tag, sub)
+			return nil, fmt.Errorf("redundant sgn-%s prefers %s, which the registry describes as no language", region, sub)
 		}
 		if err := checkName(descriptions[0]); err != nil {
 			return nil, fmt.Errorf("language %s: %w", sub, err)
@@ -192,28 +196,16 @@ func signLanguages(reg []byte) (map[string]string, error) {
 	return out, nil
 }
 
-// signLanguageRecords returns the Descriptions of every language record in
-// recs keyed by its subtag, and the subtag each redundant sgn-XX tag
-// prefers keyed by that subtag, so a caller can join the two.
-func signLanguageRecords(recs []iana.Record) (described map[string][]string, preferred map[string]string) {
-	described, preferred = map[string][]string{}, map[string]string{}
+// languageDescriptions returns the Descriptions of every language record in
+// recs keyed by its lowercased subtag.
+func languageDescriptions(recs []iana.Record) map[string][]string {
+	out := map[string][]string{}
 	for _, r := range recs {
-		switch r.One("Type") {
-		case "language":
-			if sub := strings.ToLower(r.One("Subtag")); sub != "" {
-				described[sub] = r["Description"]
-			}
-		case "redundant":
-			tag := strings.ToLower(r.One("Tag"))
-			if len(tag) != 6 || !strings.HasPrefix(tag, "sgn-") || !isoAlpha2.MatchString(tag[4:]) {
-				continue
-			}
-			if pv := strings.ToLower(r.One("Preferred-Value")); pv != "" {
-				preferred[pv] = tag
-			}
+		if sub := strings.ToLower(r.One("Subtag")); r.One("Type") == "language" && sub != "" {
+			out[sub] = r["Description"]
 		}
 	}
-	return described, preferred
+	return out
 }
 
 // addCanonical adds each language's name under the subtag Parse
