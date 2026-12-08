@@ -325,6 +325,9 @@ func TestGenerateRefusesMalformed(t *testing.T) {
 		"sgn prefers an undescribed language": func(f *fixture) {
 			f.registry = strings.Replace(f.registry, "Subtag: bfi\nDescription: British Sign Language", "Subtag: bfj\nDescription: Not British Sign Language", 1)
 		},
+		"sgn prefers a language that is not bare": func(f *fixture) {
+			f.registry = strings.Replace(f.registry, "Preferred-Value: gsg", "Preferred-Value: GSG", 1)
+		},
 		"no redundant sgn tag": func(f *fixture) {
 			f.registry = strings.ReplaceAll(f.registry, "Type: redundant", "Type: grandfathered")
 		},

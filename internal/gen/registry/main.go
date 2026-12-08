@@ -139,7 +139,7 @@ func build(reg, meta []byte) (*tables, error) {
 	if vErr := t.variantTables(recs, md.Aliases); vErr != nil {
 		return nil, vErr
 	}
-	if t.sgn, err = sgnRegions(recs); err != nil {
+	if t.sgn, err = iana.SignLanguages(recs); err != nil {
 		return nil, err
 	}
 	t.aliases = variantAliases(md.Aliases, grandfathered)
@@ -356,27 +356,6 @@ func canonicalPrefix(p string, extlang, langAlias map[string]string, preferred m
 		}
 	}
 	return strings.Join(subs, "-"), nil
-}
-
-// sgnRegions maps each region of a redundant sgn-XX record to the sign
-// language its Preferred-Value names.
-func sgnRegions(recs []iana.Record) (map[string]string, error) {
-	out := map[string]string{}
-	for _, r := range recs {
-		tag := r.One("Tag")
-		if r.One("Type") != "redundant" || len(tag) != 6 || !strings.EqualFold(tag[:4], "sgn-") || !isAlpha(tag[4:]) {
-			continue
-		}
-		pv := r.One("Preferred-Value")
-		if pv == "" {
-			continue
-		}
-		if !isBareLanguage(pv) {
-			return nil, fmt.Errorf("redundant %q prefers %q, want one bare language", tag, pv)
-		}
-		out[strings.ToUpper(tag[4:])] = pv
-	}
-	return out, nil
 }
 
 // variantAliases maps each CLDR deprecated lang_variant alias that names

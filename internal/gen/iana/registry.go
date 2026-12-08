@@ -1,11 +1,12 @@
-// Package iana reads the IANA Language Subtag Registry's record format, the
-// one file both the parser's tables and the English names of the subtags
+// Package iana reads the IANA Language Subtag Registry's records, the one
+// file both the parser's tables and the English names of the subtags
 // its aliases resolve to are generated from.
 package iana
 
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -59,4 +60,34 @@ func ParseRecords(b []byte) (fileDate string, recs []Record, err error) {
 		return "", nil, errors.New("registry has no File-Date record")
 	}
 	return recs[0].One("File-Date"), recs[1:], nil
+}
+
+var (
+	sgnTag       = regexp.MustCompile(`^[Ss][Gg][Nn]-[A-Za-z]{2}$`)
+	bareLanguage = regexp.MustCompile(`^[a-z]{2,3}$`)
+)
+
+// SignLanguages maps the region of each redundant sgn-XX record in recs,
+// uppercased, to the sign language its Preferred-Value names. The parser's
+// sgn table and the names generator's sign-language rows both select their
+// records here, so names.English names every language Parse resolves an sgn
+// region to. It refuses a Preferred-Value that is not one bare lowercase
+// language.
+func SignLanguages(recs []Record) (map[string]string, error) {
+	out := map[string]string{}
+	for _, r := range recs {
+		tag := r.One("Tag")
+		if r.One("Type") != "redundant" || !sgnTag.MatchString(tag) {
+			continue
+		}
+		pv := r.One("Preferred-Value")
+		if pv == "" {
+			continue
+		}
+		if !bareLanguage.MatchString(pv) {
+			return nil, fmt.Errorf("redundant %q prefers %q, want one bare language", tag, pv)
+		}
+		out[strings.ToUpper(tag[4:])] = pv
+	}
+	return out, nil
 }

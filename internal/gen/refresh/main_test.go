@@ -373,6 +373,10 @@ func TestRunRefuses(t *testing.T) {
 			latest: next, releases: published(nextJSON("0.0")), fail: "generate",
 			wantErr: "regenerate the tables: go generate ./...: exit status 1; the names generator also reads ISO-639-2_utf-8.txt", wantCalls: 3,
 		},
+		"the tables fail on a pinned copy": {
+			latest: next, releases: published(nextJSON("0.0")), fail: "generate",
+			wantErr: "restore an edited copy with git checkout, or fetch the file again and move its pin with go run ./internal/gen/pin -iso for ISO 639-2 or -registry for the registry", wantCalls: 3,
+		},
 		"the golden fails": {
 			latest: next, releases: published(nextJSON("0.0")), fail: "test",
 			wantErr: "regenerate the names golden", wantCalls: 4,

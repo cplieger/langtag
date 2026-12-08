@@ -225,7 +225,7 @@ func goldenText(t *testing.T) []byte {
 		t.Fatal("the golden is not one of cldr.GeneratedFiles(), so cldr.Stale never checks it")
 	}
 	var b bytes.Buffer
-	b.WriteString("# langtag English names, generated from CLDR en, the ISO 639-2 file and the IANA Language Subtag Registry, which contributes the nineteen sign languages alone.\n")
+	b.WriteString("# langtag English names, generated from CLDR en, the ISO 639-2 file and the IANA Language Subtag Registry, which contributes sign-language names alone.\n")
 	b.WriteString("# Regenerate with UPDATE_GOLDEN=1 go test -run TestNamesGolden ./names\n")
 	for _, line := range g.HeaderLines() {
 		b.WriteString(line + "\n")
@@ -285,7 +285,7 @@ func lineAt(lines []string, i int) string {
 
 // TestEnglishOverTheSignLanguageReplacements covers the inputs
 // TestNamesGolden's composed corpus does not reach: the redundant sgn-XX
-// tags whose replacement language this release resolves. Each resolves to
+// tags whose replacement language Parse resolves. Each resolves to
 // the Preferred-Value the registry gives that sgn region, and each of those
 // is named, so a picker that drops a track whose name is empty shows all
 // nineteen.

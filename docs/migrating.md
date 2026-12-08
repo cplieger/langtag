@@ -2,7 +2,7 @@
 
 This page lists every class of input whose result changes, release by release, and what to do about stored keys. It is written for a developer whose database, cache or preference map is keyed on `Tag.String()` or `Tag.Language()`.
 
-## v3.2.1
+## v3.3.0
 
 `Parse` now checks its whole input against the RFC 5646 grammar before `x/text` sees it, caps its input and maps the tags that `x/text` read as the wrong language. [Parsing language tags](parsing.md) describes the new rules.
 
@@ -30,7 +30,7 @@ Every old and new value below was produced by running the v3.2.0 and the new `Pa
 - every one of those pairs with each registry region that loses the stated script as well;
 - every key or grammar core either `Parse` produced.
 
-The registry's private-use ranges are expanded rather than skipped, so `Qaaa` through `Qabx`, `QM` through `QZ` and `XA` through `XZ` are inputs too. 20,447 inputs change. Each belongs to exactly one of 27 classes, and the rows column counts them. The result column lists every outcome that class's rows reach, separated by semicolons, so a class whose rows end differently lists each of their endings. The whole census is reproduced by `diffkeys/run.sh`, and every count on this page comes from its output.
+The registry's private-use ranges are expanded rather than skipped, so `Qaaa` through `Qabx`, `QM` through `QZ` and `XA` through `XZ` are inputs too. 20,447 inputs change. Each belongs to exactly one of 27 classes, and the rows column counts them. The result column lists every outcome that class's rows reach, separated by semicolons, so a class whose rows end differently lists each of their endings. Every count on this page comes from running the two versions side by side over these inputs and the alias family below.
 
 | Class | Example input | Old | New | Rows | Result for stored keys |
 | --- | --- | --- | --- | --- | --- |
@@ -160,7 +160,7 @@ The class is therefore measured on its own language axis, not where another fami
 
 Each of the 19 sign languages gathers the rows of its own `Language()` value and the rows of `sgn`: `sgn-US` and `ase` both give `ase`, `sgn-GB` and `bfi` both give `bfi`. The CLDR alias does the same for `hyw`: `hy-arevmda` (`hy` before) and `hyw` both give `hyw`. The remaining 115 merges are the script correction above.
 
-There the old bucket named another language, so the payloads must not be reconciled. `emi` gathers rows filed under `en`, `ssy` rows filed under `st`, `sv` rows filed under `sw`, and `ozm` rows filed under `pa`. The census's own summary of both views, with every value listed in `CHANGED-KEYS.md`:
+There the old bucket named another language, so the payloads must not be reconciled. `emi` gathers rows filed under `en`, `ssy` rows filed under `st`, `sv` rows filed under `sw`, and `ozm` rows filed under `pa`. The census's own summary of both views:
 
 | View | Merges | Splits | Refused before, now joining an existing value |
 | --- | --- | --- | --- |

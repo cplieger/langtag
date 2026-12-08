@@ -103,7 +103,7 @@ For audio, stop at `TierOtherScript` or closer, because the table tiers are clai
 - It cannot tell an audio track from a subtitle track. You pick the floor for each.
 - It has no collation, formatting, content negotiation, `Accept-Language` parsing or numeric distance between tiers.
 - It ships English names only, in the `names` package. For names in other languages, import [`x/text/language/display`](https://pkg.go.dev/golang.org/x/text/language/display), which adds about 2.5 MB to a binary. Keep the langtag string as the stored key and do not convert it back with `language.Make` or `language.Parse`. Both lose a script whose id is above 255, so `sv-Zmth` reaches the display package as Swahili, with no error from `language.Parse`. Pass the primary subtag of the langtag string, `StatedScript()` and `Region()` to it separately. The cause is upstream, tracked as [golang/go#83581](https://github.com/golang/go/issues/83581).
-- `names.English` returns `ok == false` for a language none of its three sources names: CLDR's English locale, the ISO 639-2 file and the IANA Language Subtag Registry, which contributes the nineteen sign languages alone. Show `t.String()` when it does, or a picker drops those tracks.
+- `names.English` returns `ok == false` for a language none of its three sources names: CLDR's English locale, the ISO 639-2 file and the IANA Language Subtag Registry, which contributes sign-language names alone. Show `t.String()` when it does, or a picker drops those tracks.
 
 [Non-goals](docs/non-goals.md) gives the reasons.
 

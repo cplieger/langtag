@@ -215,7 +215,8 @@ func resolve(ctx context.Context, api github, release string, pinned cldr.Pin) (
 // not move with the CLDR pin.
 const unversionedHint = "the names generator also reads ISO-639-2_utf-8.txt and the registry generator the IANA Language Subtag Registry, " +
 	"each from its copy in internal/gen/cldr/pinned under its own pin: a SHA-256 refusal naming one means the copy no longer matches its pin, " +
-	"not a CLDR break, and go run ./internal/gen/pin -iso or -registry rewrites both"
+	"not a CLDR break; restore an edited copy with git checkout, or fetch the file again and move its pin with " +
+	"go run ./internal/gen/pin -iso for ISO 639-2 or -registry for the registry"
 
 // regenerate moves root's pin to to and rewrites every generated file,
 // returning the script table's report, which it takes before the pin moves
