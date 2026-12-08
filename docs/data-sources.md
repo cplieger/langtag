@@ -59,13 +59,15 @@ An ordinary run downloads every CLDR and cldr-json file at the pinned release. I
 go generate ./...
 ```
 
-Each generator publishes its outputs as one set. It takes the module root's publication lock, so two generators cannot interleave their replacements. It reads and validates every destination before replacing any. Then it links each one to a backup named `.<file>.backup`, so the file stays in place while its previous bytes keep a second name, and replaces it with a single rename. It puts back what it replaced when a replacement fails.
+Each generator publishes its outputs as one set. It validates every destination first, then writes every body into a temporary directory under the module root. From there it renames each body into place. A refusal or a failure while the set is being built leaves the tree as it was. One rename replaces a whole file, so no destination holds part of a body.
 
-Every rename is persisted before the run relies on it. Syncing a file does not persist the directory entry naming it, so a power loss cannot land with the files renamed and no entry to show it.
+A run that fails part way through those renames leaves the set half published. The tables are committed, so `git status` shows that state and `git checkout` undoes it. Run the generator again to republish the set.
 
-An interrupted run therefore leaves every destination holding a whole body, its previous one or its new one, so the tree still compiles and the generators still run on it. What it leaves beside them is those backups and the publication lock, `.generate.lock`. Remove that lock, which the next run's refusal names, and run the generator again: it replaces each leftover backup and republishes the set.
+A run that is killed outright removes nothing. It leaves its temporary directory in the module root, named `.generate-` and random characters. `git status` shows that directory as untracked. Delete it, then run the generator again.
 
-The pin command adds one refusal of its own. Its update keeps every digest the compiled tables hold, so it refuses unless `internal/gen/cldr/cldr.go` still holds exactly the pin that update was built from, and names the file to rebuild from. That is what stops two runs that each moved a different input, `-iso` and `-registry`, from each restoring the other's old digest and both reporting success.
+The pin command adds one refusal of its own. Its update keeps every digest the compiled tables hold, so it refuses unless `internal/gen/cldr/cldr.go` still holds exactly the pin that update was built from, and names the file to rebuild from. Running `-iso` and then `-registry` is safe, because the second run is refused when its update came from a pin the first run moved.
+
+Run one pin command at a time. Two running at the same time can both pass that check before either renames, and then the file holds whichever update was renamed last. Neither command fails, so both report success while the loser's digest is back to the value it had, and only reading the file afterwards shows it.
 
 Generate in a worktree and commit the whole output in one revision. Only the commit makes the tables a consistent set to every reader. A run that stops halfway leaves two generated files describing different releases until it is repeated.
 

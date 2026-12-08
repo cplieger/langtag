@@ -14,8 +14,8 @@ import (
 const moduleRoot = "../../.."
 
 // copyModule copies the module tree into a new directory and returns it,
-// leaving out the version control data and any publication lock, so a
-// recovery test can put a whole tree into an interrupted state.
+// leaving out the version control data, so a recovery test can put a whole
+// tree into a partly generated state.
 func copyModule(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -37,7 +37,7 @@ func copyModule(t *testing.T) string {
 			}
 			return os.MkdirAll(filepath.Join(root, rel), 0o750)
 		}
-		if !d.Type().IsRegular() || d.Name() == lockFile {
+		if !d.Type().IsRegular() {
 			return nil
 		}
 		body, err := os.ReadFile(path)
@@ -64,40 +64,10 @@ func runGo(t *testing.T, root string, args ...string) (string, error) {
 	return string(out), err
 }
 
-// TestInterruptedPinRunLeavesACompilingTree checks the state a kill between
-// keeping the pin file aside and installing its replacement leaves still
-// compiles and still runs the command that recovers it. The pin holds
-// Release, JSONVersion and sums, which every generator reads, so a tree
-// without it cannot run the generator that would rewrite it.
-func TestInterruptedPinRunLeavesACompilingTree(t *testing.T) {
-	root := copyModule(t)
-	pin := filepath.Join(root, "internal", "gen", "cldr", "cldr.go")
-	// The publication's own step, so the state under test is the one the
-	// code produces rather than one the test imagines.
-	if _, err := keep(pin, true); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(backupName(pin)); err != nil {
-		t.Fatalf("stat the pin's backup = %v, want the previous bytes reachable under it", err)
-	}
-	if out, err := runGo(t, root, "build", "./..."); err != nil {
-		t.Fatalf("go build over an interrupted pin run = %v, want a tree that compiles:\n%s", err, out)
-	}
-	// The pin command refuses a run that moves nothing, which it can only
-	// print once the package it belongs to compiles.
-	out, err := runGo(t, root, "run", "./internal/gen/pin")
-	if err == nil {
-		t.Fatalf("go run ./internal/gen/pin with no flags = nil, want its refusal:\n%s", out)
-	}
-	if !strings.Contains(out, "nothing to move") {
-		t.Errorf("go run ./internal/gen/pin with no flags printed %q, want the refusal it documents: the command could not run to recover the interrupted publication", out)
-	}
-}
-
 // TestGenerateDirectiveSurvivesAMissingTable checks go generate still names
 // the generator of a table the tree no longer holds. Go finds a directive by
 // scanning source, so one living in a generated file disappears with the
-// file, exactly when an interrupted run has to be repeated.
+// file.
 func TestGenerateDirectiveSurvivesAMissingTable(t *testing.T) {
 	t.Parallel()
 	for _, table := range []struct{ path, generator string }{

@@ -205,7 +205,7 @@ func TestRunRefuses(t *testing.T) {
 // TestRunRefusesAnUpdateBuiltFromAMovedPin checks the second of two runs
 // that each built their update from the same compiled pin refuses rather
 // than restoring the sum the first one moved. The two move different files,
-// so the publication lock orders them without making the result correct.
+// so only the pin each update was built from tells them apart.
 func TestRunRefusesAnUpdateBuiltFromAMovedPin(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
