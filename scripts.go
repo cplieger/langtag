@@ -118,13 +118,7 @@ func CloseScripts() []CloseScript {
 // scriptsReadAsOne reports whether a difference between two scripts of one
 // language is one its readers move across freely.
 func scriptsReadAsOne(language, scriptA, scriptB string) bool {
-	for _, cs := range closeScripts {
-		if cs.Language != language {
-			continue
-		}
-		if (cs.A == scriptA && cs.B == scriptB) || (cs.A == scriptB && cs.B == scriptA) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(closeScripts, func(cs CloseScript) bool {
+		return cs.Language == language && ((cs.A == scriptA && cs.B == scriptB) || (cs.A == scriptB && cs.B == scriptA))
+	})
 }

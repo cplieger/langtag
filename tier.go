@@ -119,16 +119,13 @@ func ParseTier(s string) (Tier, bool) {
 func normalizeTierName(s string) string {
 	out := make([]byte, 0, len(s))
 	for i := range len(s) {
-		c := s[i]
-		switch {
-		case c >= 'A' && c <= 'Z':
-			out = append(out, c+('a'-'A'))
-		case c == '_':
+		switch c := s[i]; c {
+		case '_':
 			out = append(out, '-')
-		case c == ' ' || c == '\t':
+		case ' ', '\t':
 			// Drop surrounding and internal whitespace rather than failing on it.
 		default:
-			out = append(out, c)
+			out = append(out, lowerByte(c))
 		}
 	}
 	return string(out)
