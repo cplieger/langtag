@@ -1,6 +1,7 @@
 package langtag_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/cplieger/langtag/v3"
@@ -301,9 +302,15 @@ func TestConflictingEntriesKeepTheFartherTier(t *testing.T) {
 				got, langtag.TierSharedLiteracy)
 		}
 	}
-	errs := langtag.ValidateFallbacks(table)
-	if len(errs) == 0 {
-		t.Error("ValidateFallbacks reported no conflict for a table claiming one pair at two tiers, want one")
+	conflict := func(first, second int) string {
+		return fmt.Sprintf(`fallbacks %d and %d both claim "ca" -> "es", at shared-literacy and intelligible; the farther tier wins`, first, second)
+	}
+	if errs := langtag.ValidateFallbacks(table); len(errs) != 1 || errs[0].Error() != conflict(0, 1) {
+		t.Errorf("ValidateFallbacks = %v, want [%s]", errs, conflict(0, 1))
+	}
+	malformed := langtag.Fallback{Want: "sv", Have: "sv", Reason: "self", Kind: langtag.Intelligible, Both: true}
+	if errs := langtag.ValidateFallbacks(append([]langtag.Fallback{malformed}, table...)); len(errs) != 2 || errs[1].Error() != conflict(1, 2) {
+		t.Errorf("ValidateFallbacks after a malformed entry = %v, want it and [%s]", errs, conflict(1, 2))
 	}
 }
 

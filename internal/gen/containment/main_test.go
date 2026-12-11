@@ -238,6 +238,11 @@ func TestClusterSplitEvaluated(t *testing.T) {
 			`<matchVariable id="$1" value="019"/>` + match("fr_*_MX", "fr_*_AR", 4) + frJoins,
 			strings.Replace(clusters48, es, es+` {language: "fr", variable: "$1"},`, 1),
 		},
+		"a zero distance": {match("es_*_MX", "es_*_AR", 0) + rules48, clusters48},
+		"a second script of a clustered language": {
+			strings.Replace(rules48, default48, family("zh_Hans_", "americas", 4, 5)+default48, 1),
+			strings.Replace(clusters48, `{language: "zh", script: "Hant"`, `{language: "zh", script: "Hans", variable: "$americas"}, {language: "zh", script: "Hant"`, 1),
+		},
 		"an explicit oneway false": {
 			strings.Replace(rules48, match("en_*_$!enUS", "en_*_GB", 3),
 				`<languageMatch desired="en_*_$!enUS" supported="en_*_GB" distance="3" oneway="false"/>`, 1),
@@ -343,6 +348,14 @@ func TestClusterSplitEvaluated(t *testing.T) {
 		"negative distance":   {strings.Replace(rules48, `distance="5"`, `distance="-1"`, 1), `distance "-1"`},
 		"malformed oneway":    {`<languageMatch desired="pt_*_BR" supported="pt_*_PT" distance="4" oneway="yes"/>` + rules48, `oneway "yes"`},
 		"overlapping script":  {strings.Replace(rules48, default48, family("zh_*_", "americas", 4, 5)+default48, 1), "two clusters for one language and script"},
+		"second cluster for one language and its script": {
+			strings.Replace(rules48, default48, family("zh_Hant_", "americas", 4, 5)+default48, 1),
+			"two clusters for one language and script",
+		},
+		"a variable named only on the supported side": {
+			`<matchVariable id="$iberia" value="ES+PT"/>` + match("fr_*_FR", "fr_*_$iberia", 4) + rules48,
+			"do not split fr at $iberia",
+		},
 		"second cluster for one language": {
 			`<matchVariable id="$iberia" value="ES+PT"/>` + family("es_*_", "iberia", 4, 5) + rules48,
 			"two clusters for one language and script",

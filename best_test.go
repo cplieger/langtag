@@ -183,12 +183,22 @@ func TestWithFallbacksIgnoresDegenerateEntries(t *testing.T) {
 		{Want: "en", Have: "en", Reason: "self", Kind: langtag.Intelligible, Both: true},
 		{Want: "", Have: "es", Reason: "blank want", Kind: langtag.Intelligible, Both: true},
 		{Want: "ca", Have: "", Reason: "blank have", Kind: langtag.SharedLiteracy},
+		{Want: "gl", Have: "pt", Reason: "valid", Kind: langtag.SharedLiteracy},
 	})
+	if got := c.Prefer(langtag.MustParse("gl")).Compare(langtag.MustParse("pt")); got != langtag.TierSharedLiteracy {
+		t.Errorf("Prefer(gl).Compare(pt) after degenerate entries = %v, want %v", got, langtag.TierSharedLiteracy)
+	}
 	if got := c.Prefer(langtag.MustParse("en")).Compare(langtag.MustParse("en")); got != langtag.TierIdentical {
 		t.Errorf("Prefer(en).Compare(en) = %v, want %v", got, langtag.TierIdentical)
 	}
 	if got := c.Prefer(langtag.MustParse("ca")).Compare(langtag.MustParse("es")); got != langtag.TierNone {
-		t.Errorf("Prefer(ca).Compare(es) with only degenerate entries = %v, want %v", got, langtag.TierNone)
+		t.Errorf("Prefer(ca).Compare(es) from a blank-have entry = %v, want %v", got, langtag.TierNone)
+	}
+	if _, ok := c.Prefer(langtag.Tag{}).Reason(langtag.MustParse("es")); ok {
+		t.Error("Prefer(zero Tag).Reason(es) from a blank-want entry ok = true, want false")
+	}
+	if _, ok := c.Prefer(langtag.MustParse("ca")).Reason(langtag.Tag{}); ok {
+		t.Error("Prefer(ca).Reason(zero Tag) from a blank-have entry ok = true, want false")
 	}
 }
 
@@ -207,6 +217,19 @@ func TestReason(t *testing.T) {
 	}
 	if _, ok := langtag.Prefer(langtag.MustParse("nob")).Reason(langtag.MustParse("nor")); ok {
 		t.Error("Prefer(nob).Reason(nor) ok = true, want false (tier 1 is structural, not a judgment)")
+	}
+}
+
+// TestDuplicateEntriesKeepTheFirstReason pins that an entry repeating a pair at
+// the same tier leaves the earlier entry in place.
+func TestDuplicateEntriesKeepTheFirstReason(t *testing.T) {
+	t.Parallel()
+	c := langtag.WithFallbacks([]langtag.Fallback{
+		{Want: "gl", Have: "pt", Reason: "first", Kind: langtag.SharedLiteracy},
+		{Want: "gl", Have: "pt", Reason: "second", Kind: langtag.SharedLiteracy},
+	})
+	if got, _ := c.Prefer(langtag.MustParse("gl")).Reason(langtag.MustParse("pt")); got != "first" {
+		t.Errorf("Prefer(gl).Reason(pt) = %q, want %q", got, "first")
 	}
 }
 

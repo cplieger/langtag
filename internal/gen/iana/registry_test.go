@@ -62,3 +62,15 @@ func TestSignLanguagesRefusesALanguageThatIsNotBare(t *testing.T) {
 		}
 	}
 }
+
+func TestParseRecordsNamesTheMalformedLine(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"File-Date: 2026-11-18\n%%\n  stray\n":               "registry line 3 continues no field",
+		"File-Date: 2026-11-18\n%%\nType: language\nstray\n": `registry line 4 has no field name: "stray"`,
+	} {
+		if _, _, err := ParseRecords([]byte(in)); err == nil || err.Error() != want {
+			t.Errorf("ParseRecords(%q) = %v, want %q", in, err, want)
+		}
+	}
+}

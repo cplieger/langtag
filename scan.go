@@ -254,12 +254,6 @@ func (g *tagScan) fromVariants() refusal {
 	if r := g.scanExtensions(); !r.ok() {
 		return r
 	}
-	if g.i < g.n && lowerByte(g.at(g.i)[0]) == 'x' && len(g.at(g.i)) == 1 {
-		if g.i+1 == g.n {
-			return g.refuse(reasonPrivateUse, g.i)
-		}
-		g.i = g.n
-	}
 	if g.i < g.n {
 		return g.refuse(reasonSubtag, g.i)
 	}
@@ -318,14 +312,18 @@ func singletonBit(c byte) uint64 {
 	return 1 << (10 + c - 'a')
 }
 
-// scanExtensions reads extensions, refusing a repeated singleton (RFC 5646
-// §2.2.6 rule 3) and one with no subtags.
+// scanExtensions reads extensions, then private use to the end, refusing a
+// repeated singleton (RFC 5646 §2.2.6 rule 3) and one with no subtags.
 func (g *tagScan) scanExtensions() refusal {
 	var seen uint64
 	for g.i < g.n && len(g.at(g.i)) == 1 {
 		c := lowerByte(g.at(g.i)[0])
 		if c == 'x' {
-			break
+			if g.i+1 == g.n {
+				return g.refuse(reasonPrivateUse, g.i)
+			}
+			g.i = g.n
+			return refusal{}
 		}
 		if seen&singletonBit(c) != 0 {
 			return g.refuse(reasonRepeatedSingleton, g.i)
@@ -553,11 +551,11 @@ func (g *tagScan) variantAlias(base string) (lang, region string) {
 		v := lowerInto(&vb, g.at(int(g.variants[k])))
 		var kb [16]byte
 		key := append(append(append(kb[:0], base...), '-'), v...)
-		if l, found := variantAliases[string(key)]; found && lang == "" {
-			lang = l
+		if lang == "" {
+			lang = variantAliases[string(key)]
 		}
-		if r, found := variantRegions[string(v)]; found && region == "" {
-			region = r
+		if region == "" {
+			region = variantRegions[string(v)]
 		}
 	}
 	return lang, region

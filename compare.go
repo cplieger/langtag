@@ -34,11 +34,11 @@ func Default() *Comparer { return defaultComparer }
 // WithFallbacks returns a Comparer using f instead of the built-in
 // cross-language table; nil or empty disables both cross-language tiers.
 // Entries name languages as [Tag.Language] reports them ("no", not "nb").
-//
 // A malformed entry is dropped, so a mistake removes a substitution instead
 // of licensing one: no language on a side, one language on both, no Kind, or
 // a Kind that disagrees with its direction. [ValidateFallbacks] reports which
-// entries were dropped and why.
+// entries were dropped and why. Two entries for one ordered pair keep the
+// farther tier, and the earlier entry's reason on a tie.
 func WithFallbacks(f []Fallback) *Comparer {
 	c := &Comparer{fallbacks: make(map[string]map[string]fallbackHit, len(f))}
 	add := func(want, have, reason string, tier Tier) {
@@ -62,10 +62,7 @@ func WithFallbacks(f []Fallback) *Comparer {
 		}
 		tier := e.Kind.Tier()
 		add(e.Want, e.Have, e.Reason, tier)
-		// Only an interchangeability claim is reciprocated. A shared-literacy
-		// claim runs one way even if an author set Both, because a majority
-		// population does not read the minority language back.
-		if e.Both && e.Kind == Intelligible {
+		if e.Kind == Intelligible {
 			add(e.Have, e.Want, e.Reason, tier)
 		}
 	}
@@ -113,7 +110,7 @@ func conflictingPairs(f []Fallback) []error {
 			continue
 		}
 		record(e.Want, e.Have, e.Kind.Tier(), i)
-		if e.Both && e.Kind == Intelligible {
+		if e.Kind == Intelligible {
 			record(e.Have, e.Want, e.Kind.Tier(), i)
 		}
 	}
@@ -289,9 +286,6 @@ func (c *Comparer) compare(want, have Tag) Tier {
 // reason returns the recorded justification for the want -> have substitution,
 // and ok=false when the pair is not a cross-language entry.
 func (c *Comparer) reason(want, have Tag) (string, bool) {
-	if want.IsZero() || have.IsZero() {
-		return "", false
-	}
 	hit, ok := c.fallbacks[want.macroBase][have.macroBase]
 	return hit.reason, ok
 }

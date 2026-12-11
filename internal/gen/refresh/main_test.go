@@ -405,15 +405,27 @@ func TestRunRefuses(t *testing.T) {
 
 func TestTagsReadsEveryPage(t *testing.T) {
 	t.Parallel()
-	releases := make([]release, perPage, perPage+1)
-	for i := range releases {
-		releases[i] = release{TagName: fmt.Sprintf("49.0.0-ALPHA%d", i), Prerelease: true}
+	secondPage := make([]release, perPage, perPage+1)
+	for i := range secondPage {
+		secondPage[i] = release{TagName: fmt.Sprintf("49.0.0-ALPHA%d", i), Prerelease: true}
 	}
-	releases = append(releases, release{TagName: "47.0.0"})
-	api := (&fakeGitHub{t: t, releases: releases}).serve()
-	tags, err := api.tags(t.Context(), "unicode-org/cldr-json")
-	if err != nil || !slices.Equal(tags, []string{"47.0.0"}) {
-		t.Errorf("tags = %q, %v; want the one release on the second page", tags, err)
+	secondPage = append(secondPage, release{TagName: "47.0.0"})
+	lastPage := slices.Repeat([]string{"48.0.0"}, perPage*maxPages-1)
+	for name, c := range map[string]struct {
+		releases []release
+		want     []string
+	}{
+		"the one release on the second page": {secondPage, []string{"47.0.0"}},
+		"every release up to the cap":        {published(lastPage...), lastPage},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			api := (&fakeGitHub{t: t, releases: c.releases}).serve()
+			tags, err := api.tags(t.Context(), "unicode-org/cldr-json")
+			if err != nil || !slices.Equal(tags, c.want) {
+				t.Errorf("tags = %d tags, %v; want %d", len(tags), err, len(c.want))
+			}
+		})
 	}
 }
 

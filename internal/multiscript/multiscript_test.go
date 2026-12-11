@@ -1,10 +1,26 @@
 package multiscript
 
 import (
+	"regexp"
 	"testing"
 
 	"golang.org/x/text/language"
 )
+
+func TestCandidatesAreEveryLowercaseTwoAndThreeLetterString(t *testing.T) {
+	t.Parallel()
+	got, lower := candidates(), regexp.MustCompile(`^[a-z]{2,3}$`)
+	seen := map[string]bool{}
+	for _, c := range got {
+		if !lower.MatchString(c) || seen[c] {
+			t.Fatalf("candidates holds %q, want each lowercase two- and three-letter string once", c)
+		}
+		seen[c] = true
+	}
+	if want := 26*26 + 26*26*26; len(got) != want {
+		t.Errorf("candidates returned %d strings, want %d", len(got), want)
+	}
+}
 
 // TestComposeAndFoldKeepEveryBase holds the two errors Subtags drops: over
 // every base language.ParseBase accepts, Compose and Macro.Canonicalize each
