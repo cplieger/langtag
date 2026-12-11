@@ -34,7 +34,6 @@ func Default() *Comparer { return defaultComparer }
 // WithFallbacks returns a Comparer using f instead of the built-in
 // cross-language table; nil or empty disables both cross-language tiers.
 // Entries name languages as [Tag.Language] reports them ("no", not "nb").
-//
 // A malformed entry is dropped, so a mistake removes a substitution instead
 // of licensing one: no language on a side, one language on both, no Kind, or
 // a Kind that disagrees with its direction. [ValidateFallbacks] reports which
@@ -285,8 +284,7 @@ func (c *Comparer) compare(want, have Tag) Tier {
 }
 
 // reason returns the recorded justification for the want -> have substitution,
-// and ok=false when the pair is not a cross-language entry. A zero Tag's empty
-// language misses, since fallbackError drops an entry with an empty side.
+// and ok=false when the pair is not a cross-language entry.
 func (c *Comparer) reason(want, have Tag) (string, bool) {
 	hit, ok := c.fallbacks[want.macroBase][have.macroBase]
 	return hit.reason, ok

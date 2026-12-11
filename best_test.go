@@ -192,7 +192,13 @@ func TestWithFallbacksIgnoresDegenerateEntries(t *testing.T) {
 		t.Errorf("Prefer(en).Compare(en) = %v, want %v", got, langtag.TierIdentical)
 	}
 	if got := c.Prefer(langtag.MustParse("ca")).Compare(langtag.MustParse("es")); got != langtag.TierNone {
-		t.Errorf("Prefer(ca).Compare(es) with only degenerate entries = %v, want %v", got, langtag.TierNone)
+		t.Errorf("Prefer(ca).Compare(es) from a blank-have entry = %v, want %v", got, langtag.TierNone)
+	}
+	if _, ok := c.Prefer(langtag.Tag{}).Reason(langtag.MustParse("es")); ok {
+		t.Error("Prefer(zero Tag).Reason(es) from a blank-want entry ok = true, want false")
+	}
+	if _, ok := c.Prefer(langtag.MustParse("ca")).Reason(langtag.Tag{}); ok {
+		t.Error("Prefer(ca).Reason(zero Tag) from a blank-have entry ok = true, want false")
 	}
 }
 
@@ -212,16 +218,10 @@ func TestReason(t *testing.T) {
 	if _, ok := langtag.Prefer(langtag.MustParse("nob")).Reason(langtag.MustParse("nor")); ok {
 		t.Error("Prefer(nob).Reason(nor) ok = true, want false (tier 1 is structural, not a judgment)")
 	}
-	if _, ok := langtag.Prefer(langtag.Tag{}).Reason(es); ok {
-		t.Error("Prefer(zero Tag).Reason(es) ok = true, want false")
-	}
-	if _, ok := langtag.Prefer(ca).Reason(langtag.Tag{}); ok {
-		t.Error("Prefer(ca).Reason(zero Tag) ok = true, want false")
-	}
 }
 
 // TestDuplicateEntriesKeepTheFirstReason pins that an entry repeating a pair at
-// the same tier leaves the earlier entry in place: only a farther tier replaces.
+// the same tier leaves the earlier entry in place.
 func TestDuplicateEntriesKeepTheFirstReason(t *testing.T) {
 	t.Parallel()
 	c := langtag.WithFallbacks([]langtag.Fallback{
