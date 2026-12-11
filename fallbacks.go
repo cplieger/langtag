@@ -53,12 +53,12 @@ func (k Kind) String() string {
 
 // Fallback is one cross-language relationship: a reader who wants the language
 // Want can use a track in the language Have, and for an [Intelligible] entry
-// the reverse holds too. Want and Have are
-// primary language subtags after macrolanguage folding (what [Tag.Language]
-// reports), so one entry covers every spelling. Being bare strings, they can
-// be swapped with no type objecting: [ValidateFallbacks] catches the
-// mechanical mistakes (empty side, same-language pair, unset or unknown Kind),
-// and a Reason that reads backwards is left to review.
+// the reverse holds too. Want and Have are primary language subtags after
+// macrolanguage folding (what [Tag.Language] reports), so one entry covers
+// every spelling. Being bare strings, they can be swapped with no type
+// objecting: [ValidateFallbacks] catches the mechanical mistakes (empty side,
+// same-language pair, unset or unknown Kind), and a Reason that reads
+// backwards is left to review.
 type Fallback struct {
 	// Want is the language subtag a reader asked for.
 	Want string
