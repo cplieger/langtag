@@ -71,7 +71,7 @@ var grammarRows = map[string]map[string]string{
 	"registered variant without its prefix": {
 		"en-heploc": "", "fr-1996": "", "es-valencia": "", "grc-polyton": "", "zh-pinyin": "", "ja-hepburn": "",
 		"sl-1994": "", "pt-PT-abl1943": "", "sl-biske-rozaj": "", "zh-cmn-pinyin": "", "zh-yue-pinyin": "",
-		"cmn-pinyin": "", "nan-pehoeji": "", "hyw-arevmda": "",
+		"cmn-pinyin": "", "nan-pehoeji": "", "hyw-arevmda": "", "en-fonipa-1996": "", "sl-fonipa-biske": "",
 	},
 	"registered variant with no prefix": {"en-fonipa": "en", "de-1996-fonipa": "de", "de-fonipa-1996": "de"},
 	"variant repeated":                  {"de-1996-1996": ""},
@@ -101,7 +101,7 @@ var grammarRows = map[string]map[string]string{
 	"four characters, neither script nor variant": {"en-a1b2": "", "en-US-Latn": ""},
 	"extension": {
 		"en-u-ca-gregory": "en", "de-DE-u-co-phonebk": "de-DE", "en-u-abc": "en", "en-u-c1-abc": "en",
-		"de-t-en": "de", "ja-t-it": "ja", "en-t-en-US": "en", "en-t-h0-hybrid": "en", "en-i-foo": "en", "en-0-abc": "en",
+		"de-t-en": "de", "ja-t-it": "ja", "en-t-en-US": "en", "en-t-h0-hybrid": "en", "en-i-foo": "en", "en-0-abc": "en", "en-a-bc": "en",
 	},
 	"-t- extension x/text refuses": {
 		"en-t-ja-m0-ungegn": "en", "und-Cyrl-t-und-latn-m0-ungegn-2007": "", "en-t-en-h0-hybrid-m0-ungegn": "en", "en-t-zz": "en",
@@ -125,6 +125,7 @@ var grammarRows = map[string]map[string]string{
 		"en-t-ja-m0-ungegn-2007-h0-hybrid": "en", "en-t-ja-m0-abc-1234567": "",
 		"en-t-m0-2007": "", "en-t-m0-2007-ungegn": "", "en-t-m0-ungegn-123": "", "en-t-m0-ungegn-2007-extra": "",
 		"en-t-m0-ungegn-20070230": "", "en-t-m0-ungegn-2007": "en", "en-t-m0-ungegn-20080229": "en",
+		"en-t-m0-ungegn-200701": "en", "en-t-m0-ungegn-20070101": "en", "en-t-es-419-m0-ungegn": "en",
 	},
 	"-u- key with no type": {"en-u-ca": "", "en-u-12": "", "en-u-abc-ca": "", "en-u-ca-gregory-nu": ""},
 	"-u- key repeated": {
@@ -132,6 +133,7 @@ var grammarRows = map[string]map[string]string{
 	},
 	"singleton repeated": {
 		"en-u-ca-gregory-u-nu-latn": "", "en-u-nu-latn-U-ca-gregory": "", "en-a-bbb-a-ccc": "", "en-0-abc-0-def": "",
+		"en-a-bbb-b-ccc-a-ddd": "", "en-1-abc-1-def": "",
 	},
 	"singleton repeated inside private use": {"en-a-bbb-x-a-ccc": "en"},
 	"extension with no subtag":              {"en-US-u": "", "en-US-u-": "", "en-US-t": "", "en-u-c": "", "tlh-a-b-foo": ""},
@@ -482,6 +484,9 @@ func TestMustParseNamesTheRefusal(t *testing.T) {
 		"en-t-ja-m0-ungegn-m0-abc":    `langtag: MustParse("en-t-ja-m0-ungegn-m0-abc"): -t- field "m0" at offset 18 repeats`,
 		"en-t-ja-m0-2007":             `langtag: MustParse("en-t-ja-m0-2007"): -t- m0 subtag "2007" at offset 11 is not a date YYYY, YYYYMM or YYYYMMDD ending the field after a mechanism`,
 		"en-US-u":                     `langtag: MustParse("en-US-u"): extension "u" at offset 6 has no subtags`,
+		"en-a-b":                      `langtag: MustParse("en-a-b"): extension "a" at offset 3 has no subtags`,
+		"en-t-0a":                     `langtag: MustParse("en-t-0a"): subtag "0a" at offset 5 does not fit its position`,
+		"a-b":                         `langtag: MustParse("a-b"): subtag "a" at offset 0 does not fit its position`,
 		"en-x":                        `langtag: MustParse("en-x"): private use "x" at offset 3 has no subtags`,
 		"x":                           `langtag: MustParse("x"): private use "x" at offset 0 has no subtags`,
 		"x-private":                   `langtag: MustParse("x-private"): private use "x" at offset 0 is the whole tag, which names no language`,

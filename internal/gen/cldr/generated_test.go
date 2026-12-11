@@ -113,6 +113,11 @@ func TestStale(t *testing.T) {
 			[]string{"names/testdata/names.golden"},
 		},
 		"the names golden absent": {"names/testdata/names.golden", nil, []string{"names/testdata/names.golden"}},
+		"a table naming the pin only below its package clause": {
+			"registrytable.go",
+			append([]byte("package langtag\n"), atThePin(entry("registrytable.go"))...),
+			[]string{"registrytable.go"},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -126,6 +131,21 @@ func TestStale(t *testing.T) {
 				t.Errorf("Stale = %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+func TestStaleListsEveryAbsentTable(t *testing.T) {
+	t.Parallel()
+	got, err := Stale(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, g := range GeneratedFiles() {
+		want = append(want, g.Path)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Stale over an empty root = %v, want %v", got, want)
 	}
 }
 
