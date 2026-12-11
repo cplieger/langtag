@@ -253,12 +253,12 @@ func benchFallbackTable(n int) []langtag.Fallback {
 			letters[(i/676)%26],
 		})
 		out = append(out, langtag.Fallback{
-			Want: "no", Have: have, Kind: langtag.Intelligible, Both: true,
+			Want: "no", Have: have, Kind: langtag.Intelligible,
 			Reason: reason, Provenance: source,
 		})
 	}
 	return append(out, langtag.Fallback{
-		Want: "no", Have: "sv", Kind: langtag.Intelligible, Both: true,
+		Want: "no", Have: "sv", Kind: langtag.Intelligible,
 		Reason: reason, Provenance: source,
 	})
 }

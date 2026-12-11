@@ -29,46 +29,62 @@ func TestIntelligibleFloorAdmitsNoSharedLiteracy(t *testing.T) {
 	}
 }
 
-// TestFallbackKindMatchesDirection pins the invariant that gives the two tiers
-// their meaning. Interchangeability is symmetric, because that is what the claim
-// says. Shared literacy is not: a minority-language population reads the
-// majority language and the majority population does not reciprocate. An entry
-// violating this is making the weaker claim under the stronger name.
-func TestFallbackKindMatchesDirection(t *testing.T) {
+// TestKindDecidesDirection pins that an entry's Kind alone decides whether it
+// is reciprocated. Interchangeability is symmetric, because that is what the
+// claim says. Shared literacy is not: a minority-language population reads the
+// majority language and the majority population does not reciprocate.
+func TestKindDecidesDirection(t *testing.T) {
 	t.Parallel()
-	for _, f := range langtag.Fallbacks() {
-		switch f.Kind {
-		case langtag.Intelligible:
-			if !f.Both {
-				t.Errorf("entry %s->%s is Intelligible but Both is false; interchangeability runs both ways, so this is a shared-literacy claim mislabelled",
-					f.Want, f.Have)
-			}
-		case langtag.SharedLiteracy:
-			if f.Both {
-				t.Errorf("entry %s->%s is SharedLiteracy but Both is true; a majority-language population does not reciprocate",
-					f.Want, f.Have)
-			}
-		default:
-			t.Errorf("entry %s->%s has unknown Kind %d", f.Want, f.Have, f.Kind)
+	t.Run("caller table", func(t *testing.T) {
+		t.Parallel()
+		table := []langtag.Fallback{
+			{Want: "sv", Have: "no", Kind: langtag.Intelligible, Reason: "two-way"},
+			{Want: "ca", Have: "es", Kind: langtag.SharedLiteracy, Reason: "one-way"},
 		}
-	}
-}
-
-// TestSharedLiteracyIsOneWay covers a well-formed one-way entry: it applies in
-// the stated direction and not in reverse.
-func TestSharedLiteracyIsOneWay(t *testing.T) {
-	t.Parallel()
-	c := langtag.WithFallbacks([]langtag.Fallback{
-		{Want: "ca", Have: "es", Kind: langtag.SharedLiteracy, Reason: "test"},
+		if errs := langtag.ValidateFallbacks(table); errs != nil {
+			t.Errorf("ValidateFallbacks = %v, want nil", errs)
+		}
+		c := langtag.WithFallbacks(table)
+		sv, no := langtag.MustParse("sv"), langtag.MustParse("no")
+		ca, es := langtag.MustParse("ca"), langtag.MustParse("es")
+		cases := []struct {
+			want, have langtag.Tag
+			tier       langtag.Tier
+		}{
+			{sv, no, langtag.TierIntelligible},
+			{no, sv, langtag.TierIntelligible},
+			{ca, es, langtag.TierSharedLiteracy},
+			{es, ca, langtag.TierNone},
+		}
+		for _, tc := range cases {
+			if got := c.Prefer(tc.want).Compare(tc.have); got != tc.tier {
+				t.Errorf("Prefer(%v).Compare(%v) = %v, want %v", tc.want, tc.have, got, tc.tier)
+			}
+		}
+		if got, _ := c.Prefer(no).Reason(sv); got != "two-way" {
+			t.Errorf("Prefer(no).Reason(sv) = %q, want %q", got, "two-way")
+		}
 	})
-	ca, es := langtag.MustParse("ca"), langtag.MustParse("es")
-	if got := c.Prefer(ca).Compare(es); got != langtag.TierSharedLiteracy {
-		t.Errorf("Prefer(ca).Compare(es) = %v, want %v", got, langtag.TierSharedLiteracy)
-	}
-	if got := c.Prefer(es).Compare(ca); got != langtag.TierNone {
-		t.Errorf("Prefer(es).Compare(ca) = %v, want %v (a shared-literacy claim is not reciprocated)",
-			got, langtag.TierNone)
-	}
+	t.Run("built-in table", func(t *testing.T) {
+		t.Parallel()
+		for _, f := range langtag.Fallbacks() {
+			want, have := langtag.MustParse(f.Want), langtag.MustParse(f.Have)
+			var reverse langtag.Tier
+			switch f.Kind {
+			case langtag.Intelligible:
+				reverse = langtag.TierIntelligible
+			case langtag.SharedLiteracy:
+				reverse = langtag.TierNone
+			default:
+				t.Errorf("entry %s->%s has unknown Kind %d", f.Want, f.Have, f.Kind)
+				continue
+			}
+			if got := langtag.Prefer(have).Compare(want); got != reverse {
+				t.Errorf("%v entry %s->%s: Prefer(%s).Compare(%s) = %v, want %v",
+					f.Kind, f.Want, f.Have, f.Have, f.Want, got, reverse)
+			}
+		}
+	})
 }
 
 // TestMalformedFallbacksAreDropped pins that Kind has no usable zero value: an
@@ -78,14 +94,11 @@ func TestSharedLiteracyIsOneWay(t *testing.T) {
 func TestMalformedFallbacksAreDropped(t *testing.T) {
 	t.Parallel()
 	cases := map[string]langtag.Fallback{
-		"kind unset":            {Want: "sv", Have: "no", Reason: "r", Both: false},
-		"kind unset but both":   {Want: "sv", Have: "no", Reason: "r", Both: true},
-		"unknown kind":          {Want: "sv", Have: "no", Reason: "r", Kind: langtag.Kind(9), Both: true},
-		"intelligible one way":  {Want: "sv", Have: "no", Reason: "r", Kind: langtag.Intelligible},
-		"shared literacy both":  {Want: "sv", Have: "no", Reason: "r", Kind: langtag.SharedLiteracy, Both: true},
-		"blank want":            {Want: "", Have: "no", Reason: "r", Kind: langtag.Intelligible, Both: true},
-		"blank have":            {Want: "sv", Have: "", Reason: "r", Kind: langtag.Intelligible, Both: true},
-		"same language on both": {Want: "sv", Have: "sv", Reason: "r", Kind: langtag.Intelligible, Both: true},
+		"kind unset":            {Want: "sv", Have: "no", Reason: "r"},
+		"unknown kind":          {Want: "sv", Have: "no", Reason: "r", Kind: langtag.Kind(9)},
+		"blank want":            {Want: "", Have: "no", Reason: "r", Kind: langtag.Intelligible},
+		"blank have":            {Want: "sv", Have: "", Reason: "r", Kind: langtag.Intelligible},
+		"same language on both": {Want: "sv", Have: "sv", Reason: "r", Kind: langtag.Intelligible},
 	}
 	sv, no := langtag.MustParse("sv"), langtag.MustParse("no")
 	for name, f := range cases {
@@ -292,7 +305,7 @@ func TestConflictingEntriesKeepTheFartherTier(t *testing.T) {
 	t.Parallel()
 	table := []langtag.Fallback{
 		{Want: "ca", Have: "es", Kind: langtag.SharedLiteracy, Reason: "one-way claim"},
-		{Want: "es", Have: "ca", Kind: langtag.Intelligible, Both: true, Reason: "symmetric claim"},
+		{Want: "es", Have: "ca", Kind: langtag.Intelligible, Reason: "symmetric claim"},
 	}
 	for _, order := range [][]langtag.Fallback{table, {table[1], table[0]}} {
 		c := langtag.WithFallbacks(order)
@@ -308,7 +321,7 @@ func TestConflictingEntriesKeepTheFartherTier(t *testing.T) {
 	if errs := langtag.ValidateFallbacks(table); len(errs) != 1 || errs[0].Error() != conflict(0, 1) {
 		t.Errorf("ValidateFallbacks = %v, want [%s]", errs, conflict(0, 1))
 	}
-	malformed := langtag.Fallback{Want: "sv", Have: "sv", Reason: "self", Kind: langtag.Intelligible, Both: true}
+	malformed := langtag.Fallback{Want: "sv", Have: "sv", Reason: "self", Kind: langtag.Intelligible}
 	if errs := langtag.ValidateFallbacks(append([]langtag.Fallback{malformed}, table...)); len(errs) != 2 || errs[1].Error() != conflict(1, 2) {
 		t.Errorf("ValidateFallbacks after a malformed entry = %v, want it and [%s]", errs, conflict(1, 2))
 	}

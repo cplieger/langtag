@@ -56,7 +56,7 @@ func (k Kind) String() string {
 // primary language subtags after macrolanguage folding (what [Tag.Language]
 // reports), so one entry covers every spelling. Being bare strings, they can
 // be swapped with no type objecting: [ValidateFallbacks] catches the
-// mechanical mistakes (empty side, same-language pair, Kind/Both mismatch),
+// mechanical mistakes (empty side, same-language pair, unset or unknown Kind),
 // and a Reason that reads backwards is left to review.
 type Fallback struct {
 	// Want is the language subtag a reader asked for.
@@ -70,42 +70,39 @@ type Fallback struct {
 	// Provenance records where the claim comes from, so a later maintainer can
 	// re-check it rather than inheriting it on trust.
 	Provenance string
-	// Kind decides the tier, and must agree with Both: an interchangeability
-	// claim runs both ways, a shared-literacy claim runs one way.
+	// Kind decides the tier and, as [WithFallbacks] describes, the direction.
 	Kind Kind
-	// Both records that the relationship holds in the reverse direction too.
-	Both bool
 }
 
 // builtinFallbacks is the curated cross-language table; each entry is an
 // arguable claim about people. An entry must not be derivable (folding,
-// script or region structure is already tiers 0-3), its Kind must match its
+// script or region structure is already tiers 0-3), its Kind must state its
 // direction, and its provenance must check against CLDR's languageInfo.xml,
 // not x/text's matcher, whose older CLDR snapshot lacks cs/sk and ca/es and
 // keeps the retired mk/bg. A wrong entry silently rewrites a language nobody
 // asked for, so grow it on request, not on inference.
 var builtinFallbacks = []Fallback{
 	{
-		Want: "no", Have: "nn", Kind: Intelligible, Both: true,
+		Want: "no", Have: "nn", Kind: Intelligible,
 		Reason: "Bokmål and Nynorsk are the two written standards of Norwegian; " +
 			"Norwegian schooling teaches both.",
 		Provenance: "CLDR languageInfo.xml, nn<->nb and nn<->no, distance 20, symmetric.",
 	},
 	{
-		Want: "no", Have: "da", Kind: Intelligible, Both: true,
+		Want: "no", Have: "da", Kind: Intelligible,
 		Reason: "Written Bokmål derives from Danish and the two remain close on " +
 			"the page. This is a written-language claim only; the spoken " +
 			"languages are much further apart.",
 		Provenance: "CLDR languageInfo.xml, da<->no and da<->nb, distance 8, symmetric.",
 	},
 	{
-		Want: "hr", Have: "bs", Kind: Intelligible, Both: true,
+		Want: "hr", Have: "bs", Kind: Intelligible,
 		Reason: "Croatian and Bosnian are mutually intelligible and share the " +
 			"Latin script.",
 		Provenance: "CLDR languageInfo.xml, hr<->bs, distance 4, symmetric.",
 	},
 	{
-		Want: "sr", Have: "hr", Kind: Intelligible, Both: true,
+		Want: "sr", Have: "hr", Kind: Intelligible,
 		Reason: "Serbian and Croatian are mutually intelligible, and Serbian " +
 			"schooling teaches the Latin script Croatian is written in.",
 		Provenance: "CLDR languageInfo.xml release-48 lines 23 and 25, sh->hr and sh->sr, " +
@@ -114,7 +111,7 @@ var builtinFallbacks = []Fallback{
 			"entry is langtag's reading of the sh rows as Serbian.",
 	},
 	{
-		Want: "sr", Have: "bs", Kind: Intelligible, Both: true,
+		Want: "sr", Have: "bs", Kind: Intelligible,
 		Reason: "Serbian and Bosnian are mutually intelligible, and Serbian " +
 			"schooling teaches the Latin script Bosnian is written in.",
 		Provenance: "CLDR languageInfo.xml release-48 lines 21 and 25, sh->bs and sh->sr, " +
@@ -123,13 +120,13 @@ var builtinFallbacks = []Fallback{
 			"entry is langtag's reading of the sh rows as Serbian.",
 	},
 	{
-		Want: "cs", Have: "sk", Kind: Intelligible, Both: true,
+		Want: "cs", Have: "sk", Kind: Intelligible,
 		Reason: "Czech and Slovak are mutually intelligible in writing, and were " +
 			"taught alongside each other for most of the twentieth century.",
 		Provenance: "CLDR languageInfo.xml, cs<->sk, distance 20, symmetric.",
 	},
 	{
-		Want: "ms", Have: "id", Kind: Intelligible, Both: true,
+		Want: "ms", Have: "id", Kind: Intelligible,
 		Reason: "Malay and Indonesian are standards of one language, written in " +
 			"the same Latin alphabet and spelling since 1972.",
 		Provenance: "CLDR languageInfo.xml release-48 line 107, ms->id distance 30, and " +
@@ -137,7 +134,7 @@ var builtinFallbacks = []Fallback{
 			"inside the msa macrolanguage.",
 	},
 	{
-		Want: "ca", Have: "es", Kind: SharedLiteracy, Both: false,
+		Want: "ca", Have: "es", Kind: SharedLiteracy,
 		Reason: "Catalonia is officially bilingual and Spanish is compulsory in " +
 			"schooling, so Catalan readers read Spanish. The reverse does not " +
 			"hold, and the two are separate languages rather than variants.",
