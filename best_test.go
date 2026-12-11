@@ -159,7 +159,7 @@ func TestWithFallbacksNilDisablesCrossLanguageTiers(t *testing.T) {
 func TestWithFallbacksCustomTable(t *testing.T) {
 	t.Parallel()
 	c := langtag.WithFallbacks([]langtag.Fallback{
-		{Want: "sv", Have: "no", Reason: "test-only claim", Kind: langtag.Intelligible, Both: true},
+		{Want: "sv", Have: "no", Reason: "test-only claim", Kind: langtag.Intelligible},
 	})
 	sv, no := langtag.MustParse("sv"), langtag.MustParse("no")
 	if got := c.Prefer(sv).Compare(no); got != langtag.TierIntelligible {
@@ -180,8 +180,8 @@ func TestWithFallbacksCustomTable(t *testing.T) {
 func TestWithFallbacksIgnoresDegenerateEntries(t *testing.T) {
 	t.Parallel()
 	c := langtag.WithFallbacks([]langtag.Fallback{
-		{Want: "en", Have: "en", Reason: "self", Kind: langtag.Intelligible, Both: true},
-		{Want: "", Have: "es", Reason: "blank want", Kind: langtag.Intelligible, Both: true},
+		{Want: "en", Have: "en", Reason: "self", Kind: langtag.Intelligible},
+		{Want: "", Have: "es", Reason: "blank want", Kind: langtag.Intelligible},
 		{Want: "ca", Have: "", Reason: "blank have", Kind: langtag.SharedLiteracy},
 		{Want: "gl", Have: "pt", Reason: "valid", Kind: langtag.SharedLiteracy},
 	})
@@ -240,17 +240,17 @@ func TestFallbacksTable(t *testing.T) {
 	t.Parallel()
 	type entry struct {
 		want, have string
-		both       bool
+		kind       langtag.Kind
 	}
 	wanted := []entry{
-		{"no", "nn", true},
-		{"no", "da", true},
-		{"hr", "bs", true},
-		{"sr", "hr", true},
-		{"sr", "bs", true},
-		{"cs", "sk", true},
-		{"ms", "id", true},
-		{"ca", "es", false},
+		{"no", "nn", langtag.Intelligible},
+		{"no", "da", langtag.Intelligible},
+		{"hr", "bs", langtag.Intelligible},
+		{"sr", "hr", langtag.Intelligible},
+		{"sr", "bs", langtag.Intelligible},
+		{"cs", "sk", langtag.Intelligible},
+		{"ms", "id", langtag.Intelligible},
+		{"ca", "es", langtag.SharedLiteracy},
 	}
 	got := langtag.Fallbacks()
 	if len(got) != len(wanted) {
@@ -258,9 +258,9 @@ func TestFallbacksTable(t *testing.T) {
 	}
 	for i, w := range wanted {
 		g := got[i]
-		if g.Want != w.want || g.Have != w.have || g.Both != w.both {
-			t.Errorf("Fallbacks()[%d] = {%s %s both=%v}, want {%s %s both=%v}",
-				i, g.Want, g.Have, g.Both, w.want, w.have, w.both)
+		if g.Want != w.want || g.Have != w.have || g.Kind != w.kind {
+			t.Errorf("Fallbacks()[%d] = {%s %s %v}, want {%s %s %v}",
+				i, g.Want, g.Have, g.Kind, w.want, w.have, w.kind)
 		}
 		if g.Reason == "" {
 			t.Errorf("Fallbacks()[%d] (%s -> %s) has an empty Reason; every entry must carry its argument",

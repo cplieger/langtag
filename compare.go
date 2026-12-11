@@ -35,10 +35,12 @@ func Default() *Comparer { return defaultComparer }
 // cross-language table; nil or empty disables both cross-language tiers.
 // Entries name languages as [Tag.Language] reports them ("no", not "nb").
 // A malformed entry is dropped, so a mistake removes a substitution instead
-// of licensing one: no language on a side, one language on both, no Kind, or
-// a Kind that disagrees with its direction. [ValidateFallbacks] reports which
-// entries were dropped and why. Two entries for one ordered pair keep the
-// farther tier, and the earlier entry's reason on a tie.
+// of licensing one: no language on a side, one language on both, or an unset
+// or unknown Kind. An entry's Kind decides its direction: an [Intelligible]
+// entry also applies from Have to Want, a [SharedLiteracy] entry does not.
+// [ValidateFallbacks] reports which entries were dropped and why. Two entries
+// for one ordered pair keep the farther tier, and the earlier entry's reason on
+// a tie.
 func WithFallbacks(f []Fallback) *Comparer {
 	c := &Comparer{fallbacks: make(map[string]map[string]fallbackHit, len(f))}
 	add := func(want, have, reason string, tier Tier) {
@@ -118,9 +120,9 @@ func conflictingPairs(f []Fallback) []error {
 }
 
 // fallbackError returns the reason an entry is unusable, or the empty string
-// when it is fine. The Kind-versus-direction rule is enforced here rather than
-// only asserted in a test, so a caller-supplied table is held to the same
-// contract as the built-in one.
+// when it is fine. The rules are enforced here rather than only asserted in a
+// test, so a caller-supplied table is held to the same contract as the
+// built-in one.
 func fallbackError(e Fallback) string {
 	switch {
 	case e.Want == "" || e.Have == "":
@@ -130,13 +132,9 @@ func fallbackError(e Fallback) string {
 		// TierSameLanguage, so such an entry could only ever be noise.
 		return "both sides name the same language"
 	case e.Kind == KindUnset:
-		return "Kind must be set; an unset Kind would inherit the stronger tier"
+		return "Kind must be set"
 	case e.Kind != Intelligible && e.Kind != SharedLiteracy:
 		return "unknown Kind"
-	case e.Kind == Intelligible && !e.Both:
-		return "an Intelligible entry must be symmetric; a one-way claim is shared literacy"
-	case e.Kind == SharedLiteracy && e.Both:
-		return "a SharedLiteracy entry must not be symmetric; a majority population does not reciprocate"
 	default:
 		return ""
 	}

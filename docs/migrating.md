@@ -1,10 +1,10 @@
 # Migrating
 
-This page lists every class of input whose result changes, release by release, and what to do about stored keys. It is written for a developer whose database, cache or preference map is keyed on `Tag.String()` or `Tag.Language()`.
+This page lists, release by release, every removed API and every class of input whose result changes, and what to do about stored keys. The input changes are written for a developer whose database, cache or preference map is keyed on `Tag.String()` or `Tag.Language()`.
 
 ## v3.3.0
 
-`Parse` now checks its whole input against the RFC 5646 grammar before `x/text` sees it, caps its input and maps the tags that `x/text` read as the wrong language. [Parsing language tags](parsing.md) describes the new rules.
+`Parse` now checks its whole input against the RFC 5646 grammar before `x/text` sees it, caps its input and maps the tags that `x/text` read as the wrong language. [Parsing language tags](parsing.md) describes the new rules. This release also removes `Fallback.Both`: see [`Fallback.Both` is removed](#fallbackboth-is-removed).
 
 ### What to do
 
@@ -170,3 +170,10 @@ There the old bucket named another language, so the payloads must not be reconci
 The 114 splits lose a grouping and no row. `sgn` spreads over the 19 sign languages and `sgn` itself, since `sgn-CA` stays `sgn`. `hy` spreads over `hy`, `hyw` and `hui`, the last through `hui-Zmth`, which the old `Parse` answered as `hy`. The other 112 old values each spread over themselves and the language the script correction restores. `en` does that over `en` and `emi`, `st` over `st` and `ssy`, `sw` over `sw` and `sv`, and `pa` over `pa` and `ozm`.
 
 A source carrying `saaho`, `bokmal`, `nynorsk` or `aaland` was refused before. It now joins a `Language()` value the old `Parse` gave other inputs, so it arrives on an occupied bucket. `aa-saaho` gives `ssy`, `no-nynorsk` gives `nn`, `sv-aaland` gives `sv` and `mo-aaland` gives `ro`. `no-bokmal` gives `no`, because the `Language()` of `nb` is its macrolanguage `no`. No other class changes the `Language()` of an input both versions accept.
+
+### `Fallback.Both` is removed
+
+An entry's `Kind` alone decides its direction: an `Intelligible` entry applies both ways and a `SharedLiteracy` entry one way.
+
+- Delete `Both:` from every `Fallback` literal you write.
+- An entry whose `Both` disagreed with its `Kind` was dropped before, and `ValidateFallbacks` reported it. It now applies by its `Kind`, so check any such entry before upgrading: an `Intelligible` entry without `Both: true` now runs both ways, and a `SharedLiteracy` entry with `Both: true` now runs one way.

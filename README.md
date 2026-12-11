@@ -114,7 +114,7 @@ For audio, stop at `TierOtherScript` or closer, because the table tiers are clai
 - [The cross-language table](docs/fallback-table.md) lists the eight shipped entries, how to replace them and how to propose one.
 - [Non-goals](docs/non-goals.md) explains what langtag does not do and why.
 - [Data sources](docs/data-sources.md) names the pinned CLDR, ISO 639-2 and IANA registry files behind the generated tables and how they are regenerated.
-- [Migrating](docs/migrating.md) lists, for each release that changes what `Parse` returns, every changed input and how to re-derive stored keys.
+- [Migrating](docs/migrating.md) lists, for each release, every removed API and every input whose `Parse` result changes, and how to re-derive stored keys.
 
 ## Contributing
 
