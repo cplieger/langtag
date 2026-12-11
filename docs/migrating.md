@@ -1,10 +1,10 @@
 # Migrating
 
-This page lists every class of input whose result changes, release by release, and what to do about stored keys. It is written for a developer whose database, cache or preference map is keyed on `Tag.String()` or `Tag.Language()`.
+This page lists, release by release, every removed API and every class of input whose result changes, and what to do about stored keys. The input changes are written for a developer whose database, cache or preference map is keyed on `Tag.String()` or `Tag.Language()`.
 
 ## v3.3.0
 
-`Parse` now checks its whole input against the RFC 5646 grammar before `x/text` sees it, caps its input and maps the tags that `x/text` read as the wrong language. [Parsing language tags](parsing.md) describes the new rules.
+`Parse` now checks its whole input against the RFC 5646 grammar before `x/text` sees it, caps its input and maps the tags that `x/text` read as the wrong language. [Parsing language tags](parsing.md) describes the new rules. This release also removes `Fallback.Both`: see [`Fallback.Both` is removed](#fallbackboth-is-removed).
 
 ### What to do
 

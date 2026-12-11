@@ -1,1 +1,3 @@
+# Fallback.Both removed: Kind alone decides a fallback's direction.
+# Delete this file once a stable tag contains the change.
 github.com/cplieger/langtag/v3: Fallback.Both: removed

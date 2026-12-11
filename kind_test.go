@@ -240,11 +240,9 @@ func TestKindTier(t *testing.T) {
 	if got := langtag.SharedLiteracy.String(); got != "shared-literacy" {
 		t.Errorf("SharedLiteracy.String() = %q, want %q", got, "shared-literacy")
 	}
-	// An unset or unknown Kind lands on the tier that licenses nothing. This is
-	// the whole reason Kind has no usable zero value: a malformed entry that
-	// reached the tier scale at all would inherit the stronger of the two
-	// curated claims, which is the error the Kind/direction split exists to
-	// prevent.
+	// An unset or unknown Kind lands on TierNone, the tier that licenses
+	// nothing. Kind has no usable zero value, so an entry that forgot its Kind
+	// can never default to either curated claim.
 	if got := langtag.KindUnset.Tier(); got != langtag.TierNone {
 		t.Errorf("KindUnset.Tier() = %v, want %v", got, langtag.TierNone)
 	}

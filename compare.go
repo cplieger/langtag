@@ -132,7 +132,7 @@ func fallbackError(e Fallback) string {
 		// TierSameLanguage, so such an entry could only ever be noise.
 		return "both sides name the same language"
 	case e.Kind == KindUnset:
-		return "Kind must be set; an unset Kind would inherit the stronger tier"
+		return "Kind must be set"
 	case e.Kind != Intelligible && e.Kind != SharedLiteracy:
 		return "unknown Kind"
 	default:
