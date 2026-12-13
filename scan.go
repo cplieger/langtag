@@ -665,9 +665,10 @@ func pretokenize(g *tagScan, raw string, lo, hi int) (kept, refusal) {
 		return kept{core: s}, refusal{}
 	case regularWhole:
 		return kept{core: m.language}, refusal{}
-	}
-	if r := g.split(raw, lo, hi); !r.ok() {
-		return kept{}, r
+	default:
+		if r := g.split(raw, lo, hi); !r.ok() {
+			return kept{}, r
+		}
 	}
 	switch m.kind {
 	case regularExt:
@@ -682,11 +683,12 @@ func pretokenize(g *tagScan, raw string, lo, hi int) (kept, refusal) {
 			return kept{}, r
 		}
 		return kept{core: m.language}, refusal{}
+	default:
+		if r := g.langtag(); !r.ok() {
+			return kept{}, r
+		}
+		return g.xtextCore("", lo), refusal{}
 	}
-	if r := g.langtag(); !r.ok() {
-		return kept{}, r
-	}
-	return g.xtextCore("", lo), refusal{}
 }
 
 // regularTag is one regular grandfathered tag, lowercased, and the language
@@ -793,8 +795,9 @@ func (r refusal) describe(raw string) string {
 		return "core " + strconv.Quote(r.name) + ": x/text: " + r.xerr.Error()
 	case reasonXTextScript:
 		return "script " + strconv.Quote(r.name) + ": x/text: " + r.xerr.Error()
+	default:
+		return "not a language tag"
 	}
-	return "not a language tag"
 }
 
 func quoteJoin(ss []string, sep string) string {
