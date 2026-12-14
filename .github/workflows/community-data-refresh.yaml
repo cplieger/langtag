@@ -1,4 +1,4 @@
-# Runs the CLDR refresh, go run ./internal/gen/refresh, on dev and uploads
+# Runs the CLDR refresh, go -C internal/gen run ./refresh, on dev and uploads
 # its proposal as the community-data-refresh artifact. cplieger/ci's
 # community-data-refresh.yaml reads the newest run's artifact and opens or
 # updates the pull request from it with its own App token, so this workflow
@@ -45,7 +45,7 @@ jobs:
         env:
           RELEASE: ${{ inputs.release }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: go run ./internal/gen/refresh -release "$RELEASE" -out "$RUNNER_TEMP/proposal"
+        run: go -C internal/gen run ./refresh -release "$RELEASE" -out "$RUNNER_TEMP/proposal"
 
       - name: Upload the proposal
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

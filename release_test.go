@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/langtag/v3/internal/gen/cldr"
+	"github.com/cplieger/langtag/v3/internal/cldr"
 )
 
 var (
@@ -18,7 +18,7 @@ var (
 )
 
 // TestOnePin checks every generated file's header names the release and
-// the SHA-256 sums internal/gen/cldr pins its inputs to, so a file left
+// the SHA-256 sums internal/cldr pins its inputs to, so a file left
 // behind by a pin move, or carrying a pin of its own, fails here.
 func TestOnePin(t *testing.T) {
 	t.Parallel()

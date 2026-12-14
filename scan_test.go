@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/langtag/v3/internal/gen/cldr"
+	"github.com/cplieger/langtag/v3/internal/cldr"
 	"golang.org/x/text/language"
 )
 
@@ -898,7 +898,7 @@ func testTExtension(t *testing.T) {
 // first value.
 func registryRecords(t *testing.T) []map[string]string {
 	t.Helper()
-	b, err := cldr.Reader(".")(t.Context(), cldr.Registry)
+	b, err := cldr.ReadCopy(".", cldr.Registry)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -919,7 +919,7 @@ func registryRecords(t *testing.T) []map[string]string {
 // terminological codes, from the pinned ISO 639-2 copy.
 func isoSpellings(t *testing.T) map[string][]string {
 	t.Helper()
-	b, err := cldr.Reader(".")(t.Context(), cldr.ISO6392)
+	b, err := cldr.ReadCopy(".", cldr.ISO6392)
 	if err != nil {
 		t.Fatal(err)
 	}

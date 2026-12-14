@@ -2,7 +2,7 @@
 // the one -release names, at the newest cldr-json release packaging it, then
 // regenerates every table and the names golden.
 //
-//	go run ./internal/gen/refresh [-release <tag>] [-out <dir>]
+//	go -C internal/gen run ./refresh [-release <tag>] [-out <dir>]
 //
 // It prints "no change" when the pin already names both releases and every
 // generated file's header names that pin too; when a generated file does
@@ -11,8 +11,8 @@
 // the proposal cplieger/ci's community data refresh opens a pull request
 // from: proposal.json listing the changed paths (none at the pin), their
 // content under files/, and the pull request's title and body.md. It fails
-// when cldr-json has not published the CLDR release yet. Run from the
-// module root; GITHUB_TOKEN, when set, authenticates the GitHub API reads.
+// when cldr-json has not published the CLDR release yet. GITHUB_TOKEN, when
+// set, authenticates the GitHub API reads.
 package main
 
 import (
@@ -31,15 +31,17 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/langtag/v3/internal/gen/cldr"
+	"github.com/cplieger/langtag/v3/internal/cldr"
+	"github.com/cplieger/langtag/v3/internal/gen/source"
 )
 
 func main() {
 	release := flag.String("release", "", "move to this CLDR release tag (default: the latest CLDR release)")
 	out := flag.String("out", "", "write the proposal to this directory")
+	root := flag.String("root", source.Root, "langtag's module root")
 	flag.Parse()
 	api := github{base: "https://api.github.com", token: os.Getenv("GITHUB_TOKEN")}
-	req := request{root: ".", release: *release, out: *out}
+	req := request{root: *root, release: *release, out: *out}
 	if err := run(context.Background(), os.Stdout, req, api, goCommand); err != nil {
 		fmt.Fprintln(os.Stderr, "refresh:", err)
 		os.Exit(1)
@@ -54,7 +56,11 @@ type goFunc func(ctx context.Context, root string, stdout io.Writer, env []strin
 
 // pinFile is the one generated path whose staleness the pin itself answers:
 // refresh compares the release it names rather than reading a header.
-const pinFile = "internal/gen/cldr/cldr.go"
+const pinFile = "internal/cldr/cldr.go"
+
+// genDir is this module's directory under langtag's module root, where
+// refresh runs the other generators.
+const genDir = "internal/gen"
 
 var generated = []string{
 	pinFile,
@@ -214,19 +220,19 @@ func resolve(ctx context.Context, api github, release string, pinned cldr.Pin) (
 // unversionedHint names the inputs a failed regeneration can blame that do
 // not move with the CLDR pin.
 const unversionedHint = "the names generator also reads ISO-639-2_utf-8.txt and the registry generator the IANA Language Subtag Registry, " +
-	"each from its copy in internal/gen/cldr/pinned under its own pin: a SHA-256 refusal naming one means the copy no longer matches its pin, " +
+	"each from its copy in internal/cldr/pinned under its own pin: a SHA-256 refusal naming one means the copy no longer matches its pin, " +
 	"not a CLDR break; restore an edited copy with git checkout, or fetch the file again and move its pin with " +
-	"go run ./internal/gen/pin -iso for ISO 639-2 or -registry for the registry"
+	"go -C internal/gen run ./pin -iso for ISO 639-2 or -registry for the registry"
 
 // regenerate moves root's pin to to and rewrites every generated file,
 // returning the script table's report, which it takes before the pin moves
 // because the report compares the pinned release with the new one.
 func regenerate(ctx context.Context, root string, to cldr.Pin, goRun goFunc) (string, error) {
 	var report bytes.Buffer
-	if err := goRun(ctx, root, &report, nil, "run", "./internal/gen/likely", "-diff", to.Release); err != nil {
+	if err := goRun(ctx, root, &report, nil, "-C", genDir, "run", "./likely", "-diff", to.Release); err != nil {
 		return "", fmt.Errorf("report the script table's change: %w", err)
 	}
-	if err := goRun(ctx, root, os.Stderr, nil, "run", "./internal/gen/pin", "-release", to.Release, "-json", to.JSONVersion); err != nil {
+	if err := goRun(ctx, root, os.Stderr, nil, "-C", genDir, "run", "./pin", "-release", to.Release, "-json", to.JSONVersion); err != nil {
 		return "", fmt.Errorf("move the pin: %w", err)
 	}
 	if err := regenerateTables(ctx, root, goRun); err != nil {

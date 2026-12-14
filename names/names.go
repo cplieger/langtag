@@ -5,7 +5,7 @@
 // does no work at init.
 package names
 
-//go:generate go run ../internal/gen/names -root ..
+//go:generate go -C ../internal/gen run ./names
 
 import (
 	"slices"
