@@ -2,22 +2,34 @@ package fetch
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/cplieger/go/httpclient/v2"
 )
 
 func TestGet(t *testing.T) {
 	t.Parallel()
 	const limit = 1 << 10
+	var flaky, missing atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/echo":
 			_, _ = w.Write([]byte(r.Header.Get("Authorization")))
 		case "/missing":
+			missing.Add(1)
 			http.NotFound(w, r)
+		case "/flaky":
+			if flaky.Add(1) == 1 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			_, _ = w.Write([]byte("ok"))
 		case "/max":
 			_, _ = w.Write(make([]byte, limit))
 		case "/endless":
@@ -40,6 +52,16 @@ func TestGet(t *testing.T) {
 		if _, err := Get(t.Context(), srv.URL+"/missing", nil, limit); err == nil || !strings.Contains(err.Error(), "404") {
 			t.Errorf("Get of a 404 = %v, want an error naming the status", err)
 		}
+		if n := missing.Load(); n != 1 {
+			t.Errorf("Get of a 404 asked %d times, want once: a 404 is not transient", n)
+		}
+	})
+	t.Run("transient", func(t *testing.T) {
+		t.Parallel()
+		body, err := Get(t.Context(), srv.URL+"/flaky", nil, limit)
+		if err != nil || string(body) != "ok" {
+			t.Errorf("Get after one 503 = %q, %v; want the retried body", body, err)
+		}
 	})
 	t.Run("at the bound", func(t *testing.T) {
 		t.Parallel()
@@ -53,8 +75,9 @@ func TestGet(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 		defer cancel()
 		_, err := Get(ctx, srv.URL+"/endless", nil, limit)
-		if err == nil || !strings.Contains(err.Error(), "larger than") {
-			t.Errorf("Get of an endless body = %v, want the size refusal", err)
+		var tooLarge *httpclient.ResponseTooLargeError
+		if !errors.As(err, &tooLarge) || tooLarge.Limit() != limit {
+			t.Errorf("Get of an endless body = %v, want the size refusal at %d bytes", err, limit)
 		}
 	})
 }
