@@ -71,7 +71,7 @@ func checkPublishedMode(t *testing.T, name string, want fs.FileMode) {
 	}
 }
 
-// TestWriteLeavesDestinationsUntouchedUntilTheFirstRename checks an
+// TestWriteLeavesDestinationsUntouchedUntilTheFirstCommit checks an
 // interrupted publication, one failing at the commit that installs the
 // first body, leaves every destination holding the whole body it held, not
 // a part of its new one, and leaves no staging file behind. It swaps
@@ -89,8 +89,8 @@ func TestWriteLeavesDestinationsUntouchedUntilTheFirstCommit(t *testing.T) {
 	}
 	t.Cleanup(func() { commit = (*filesafe.PendingFile).Commit })
 	outs := []Output{{Path: "a", Body: []byte("new a")}, {Path: "b", Body: []byte("new b")}}
-	if err := Write(t.Context(), root, outs); err == nil {
-		t.Fatal("Write with a failing first commit succeeded")
+	if err := Write(t.Context(), root, outs); err == nil || !strings.Contains(err.Error(), "publish a: ") {
+		t.Fatalf("Write with a failing first commit = %v, want an error naming a", err)
 	}
 	for name, body := range previous {
 		if got, err := os.ReadFile(filepath.Join(root, name)); err != nil || string(got) != body {
@@ -161,6 +161,32 @@ func TestWriteRepublishesOverAHalfPublishedSet(t *testing.T) {
 	assertTree(map[string]string{"a": "new a", "b": "new b", "c": "new c"})
 	for _, name := range []string{"a", "b", "c"} {
 		checkPublishedMode(t, filepath.Join(root, name), 0o644)
+	}
+}
+
+// TestWriteReportsAFileNotConfirmedDurable checks a commit that installs its
+// body but reports it not durable still lets the rest of the set publish,
+// and that Write then fails naming that file alone. It swaps commit, so it
+// does not run in parallel.
+func TestWriteReportsAFileNotConfirmedDurable(t *testing.T) {
+	root := t.TempDir()
+	commit = func(p *filesafe.PendingFile, ctx context.Context) (filesafe.Result, error) {
+		res, err := p.Commit(ctx)
+		if filepath.Base(res.Path) == "b.txt" {
+			res.Durable = false
+		}
+		return res, err
+	}
+	t.Cleanup(func() { commit = (*filesafe.PendingFile).Commit })
+	outs := []Output{{Path: "a.txt", Body: []byte("new a")}, {Path: "b.txt", Body: []byte("new b")}, {Path: "c.txt", Body: []byte("new c")}}
+	err := Write(t.Context(), root, outs)
+	if err == nil || !strings.Contains(err.Error(), "b.txt") || strings.Contains(err.Error(), "a.txt") || strings.Contains(err.Error(), "c.txt") {
+		t.Fatalf("Write with b.txt not durable = %v, want an error naming b.txt alone", err)
+	}
+	for _, o := range outs {
+		if got, readErr := os.ReadFile(filepath.Join(root, o.Path)); readErr != nil || string(got) != string(o.Body) {
+			t.Errorf("%s = (%q, %v), want the published %q", o.Path, got, readErr, o.Body)
+		}
 	}
 }
 
@@ -249,8 +275,8 @@ func TestWriteRemovesTheStagedSetWhenStagingFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := Write(t.Context(), root, []Output{{Path: "a", Body: []byte("new a")}, {Path: "missing/b", Body: []byte("new b")}})
-	if err == nil {
-		t.Fatal("Write into a missing directory succeeded")
+	if err == nil || !strings.Contains(err.Error(), "publish missing/b: ") {
+		t.Fatalf("Write into a missing directory = %v, want an error naming missing/b", err)
 	}
 	if got, readErr := os.ReadFile(filepath.Join(root, "a")); readErr != nil || string(got) != "old a" {
 		t.Errorf("a = (%q, %v), want the previous %q", got, readErr, "old a")

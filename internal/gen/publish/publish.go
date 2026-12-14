@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/cplieger/go/filesafe"
 )
@@ -32,12 +33,12 @@ type Output struct {
 var commit = (*filesafe.PendingFile).Commit
 
 // Write writes outs under root. Every destination is validated and every
-// body staged durably beside its destination before the first commit, so a
-// refusal or a failure while staging leaves the tree as it was, and one
-// commit replaces a whole file.
-//
-// A failure part way through the commits leaves the set half published,
-// which git shows and git checkout undoes.
+// body staged beside it before the first commit, so a refusal or a staging
+// failure leaves the tree as it was. Each commit syncs one staged file,
+// renames it into place and syncs its directory; a commit failure leaves the
+// set half published, which git shows and git checkout undoes. A file
+// filesafe could not confirm durable is reported once the whole set is
+// published.
 func Write(ctx context.Context, root string, outs []Output) error {
 	r, err := os.OpenRoot(root)
 	if err != nil {
@@ -49,28 +50,50 @@ func Write(ctx context.Context, root string, outs []Output) error {
 			return err
 		}
 	}
-	pending := make([]*filesafe.PendingFile, 0, len(outs))
+	pending := make([]staged, 0, len(outs))
 	// Close removes an uncommitted staging file and does nothing after a
 	// commit.
 	defer func() {
-		for _, p := range pending {
-			_ = p.Close()
+		for _, s := range pending {
+			_ = s.file.Close()
 		}
 	}()
 	for _, o := range outs {
 		p, err := filesafe.NewPendingFileInRoot(ctx, r, filepath.FromSlash(o.Path), writeOptions()...)
 		if err != nil {
-			return err
+			return fmt.Errorf("publish %s: %w", o.Path, err)
 		}
-		pending = append(pending, p)
+		pending = append(pending, staged{file: p, path: o.Path})
 		if _, err := p.Write(o.Body); err != nil {
-			return err
+			return fmt.Errorf("publish %s: %w", o.Path, err)
 		}
 	}
-	for _, p := range pending {
-		if _, err := commit(p, ctx); err != nil {
-			return err
+	return commitAll(ctx, pending)
+}
+
+// staged is one output's body written to its staging file, path as the
+// Output named it.
+type staged struct {
+	file *filesafe.PendingFile
+	path string
+}
+
+// commitAll commits pending in order and stops at the first failure. A
+// file filesafe could not confirm durable does not stop it: once every file
+// is committed it fails naming each such file.
+func commitAll(ctx context.Context, pending []staged) error {
+	var notDurable []string
+	for _, s := range pending {
+		res, err := commit(s.file, ctx)
+		if err != nil {
+			return fmt.Errorf("publish %s: %w", s.path, err)
 		}
+		if !res.Durable {
+			notDurable = append(notDurable, s.path)
+		}
+	}
+	if len(notDurable) > 0 {
+		return fmt.Errorf("published %s, but filesafe could not confirm it survives a crash: its directory sync failed, or the volume cannot promise one", strings.Join(notDurable, ", "))
 	}
 	return nil
 }
