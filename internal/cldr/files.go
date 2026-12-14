@@ -1,24 +1,18 @@
-// Package cldr is the one pin langtag's table generators read: the CLDR
+// Package cldr is the one pin langtag's tables are generated from: the CLDR
 // release, its cldr-json release and the SHA-256 of every input file, held
-// in cldr.go, which go run ./internal/gen/pin writes. Every generator reads
-// its inputs through Reader, so every table comes from one release.
+// in cldr.go, which go -C internal/gen run ./pin writes. It lives in
+// langtag's module, beside the copies it pins, so langtag's own tests check
+// the tables against it without importing the generators' module.
 package cldr
 
 import (
-	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
-	"strconv"
-
-	"github.com/cplieger/langtag/v3/internal/gen/fetch"
 )
 
 // Pin is a CLDR release tag and the cldr-json release packaging it.
@@ -97,141 +91,29 @@ func (f File) URL(p Pin) string {
 // SHA256 returns the SHA-256 cldr.go pins f to.
 func (f File) SHA256() string { return sums[f.name] }
 
+// Limit returns the most bytes a download of f may hold.
+func (f File) Limit() int { return f.limit }
+
 // CopyPath returns where, under the module root, the copy of f the pin
 // holds lives. Only an unversioned file has one: its publisher keeps no
 // past version, so a clean checkout could not regenerate from the live one.
-func (f File) CopyPath() string { return "internal/gen/cldr/pinned/" + f.Base() }
+func (f File) CopyPath() string { return "internal/cldr/pinned/" + f.Base() }
 
-// Reader returns a function that reads a file at the pin, refusing a body
-// whose SHA-256 is not the pinned one: a versioned file fetched from its
-// release, an unversioned one from its copy under root, the module root.
-func Reader(root string) func(ctx context.Context, f File) ([]byte, error) {
-	return func(ctx context.Context, f File) ([]byte, error) {
-		var b []byte
-		var err error
-		if f.Versioned() {
-			b, err = Get(ctx, f, Pinned())
-		} else {
-			b, err = os.ReadFile(filepath.Join(root, filepath.FromSlash(f.CopyPath())))
-		}
-		if err != nil {
-			return nil, err
-		}
-		if err := check(f, b); err != nil {
-			return nil, err
-		}
-		return b, nil
-	}
-}
-
-// Output is one file a generator writes, Path relative to the module root.
-type Output struct {
-	Path string
-	Body []byte
-	// Was, when not nil, is the body the generator built Body from. The
-	// publication refuses unless Path still holds those bytes, which is
-	// what stops a generator whose update came from the compiled tables
-	// from restoring a value another run has moved.
-	Was []byte
-}
-
-// rename is the publication's install step, as a package variable so that a
-// test can fail it and read the state that leaves. A test that swaps it does
-// not run in parallel.
-var rename = os.Rename
-
-// WriteFiles writes outs under root. Every destination is validated and
-// every body written in a temporary directory before the first rename, so a
-// refusal or a failure while building leaves the tree as it was, and one
-// rename replaces a whole file.
-//
-// A failure part way through the renames leaves the set half published,
-// which git shows and git checkout undoes.
-func WriteFiles(root string, outs []Output) error {
-	dests := make([]string, len(outs))
-	for i, o := range outs {
-		dests[i] = filepath.Join(root, filepath.FromSlash(o.Path))
-		if err := checkDestination(dests[i], o.Was); err != nil {
-			return err
-		}
-	}
-	// The temporary directory lives under root so that every rename out of
-	// it stays on one filesystem.
-	dir, err := os.MkdirTemp(root, ".generate-")
+// ReadCopy returns the copy of the unversioned file f under root, the module
+// root, refusing one whose SHA-256 is not the pinned one.
+func ReadCopy(root string, f File) ([]byte, error) {
+	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(f.CopyPath())))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	staged, err := stageAll(dir, outs)
-	if err != nil {
-		return err
+	if err := Check(f, b); err != nil {
+		return nil, err
 	}
-	for i := range dests {
-		if err := rename(staged[i], dests[i]); err != nil {
-			return err
-		}
-	}
-	return nil
+	return b, nil
 }
 
-// checkDestination refuses a destination that is neither absent nor a
-// regular file, and one holding bytes other than the was its update was
-// built from.
-func checkDestination(dest string, was []byte) error {
-	fi, err := os.Lstat(dest)
-	if errors.Is(err, fs.ErrNotExist) {
-		if was != nil {
-			return fmt.Errorf("%s is absent and this update was built from its bytes, so another generator run moved it; run the command again", dest)
-		}
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if !fi.Mode().IsRegular() {
-		return fmt.Errorf("%s is not a regular file", dest)
-	}
-	if was == nil {
-		return nil
-	}
-	body, err := os.ReadFile(dest)
-	if err != nil {
-		return err
-	}
-	if !bytes.Equal(body, was) {
-		return fmt.Errorf("%s no longer holds the bytes this update was built from, so another generator run moved it; rebuild and run the command again to update %s from what it holds now", dest, dest)
-	}
-	return nil
-}
-
-// stageAll writes every body in dir, named by its index so that two
-// destinations sharing a base name cannot collide, and returns the staged
-// paths in outs' order.
-func stageAll(dir string, outs []Output) ([]string, error) {
-	staged := make([]string, len(outs))
-	for i, o := range outs {
-		staged[i] = filepath.Join(dir, strconv.Itoa(i))
-		//nolint:gosec // G306: a generated table committed to the repo is world-readable.
-		if err := os.WriteFile(staged[i], o.Body, 0o644); err != nil {
-			return nil, err
-		}
-		// WriteFile's mode is masked by the umask the generator ran under,
-		// and a published table is readable by every reader of the repo.
-		if err := os.Chmod(staged[i], 0o644); err != nil {
-			return nil, err
-		}
-	}
-	return staged, nil
-}
-
-// Get returns f at p without checking its SHA-256: the bytes of a release
-// not pinned yet, or an unversioned file's live copy.
-func Get(ctx context.Context, f File, p Pin) ([]byte, error) {
-	return fetch.Get(ctx, f.URL(p), nil, f.limit)
-}
-
-// check refuses b unless it hashes to f's pinned SHA-256.
-func check(f File, b []byte) error {
+// Check refuses b unless it hashes to f's pinned SHA-256.
+func Check(f File, b []byte) error {
 	if got := SHA256(b); got != f.SHA256() {
 		return fmt.Errorf("%s has SHA-256 %s, want the pinned %s", f.Base(), got, f.SHA256())
 	}

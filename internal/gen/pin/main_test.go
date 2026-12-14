@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/langtag/v3/internal/gen/cldr"
+	"github.com/cplieger/langtag/v3/internal/cldr"
 )
 
 func pinnedSums() map[string]string {
@@ -30,12 +30,12 @@ func TestRenderIsCheckedIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join("..", "cldr", "cldr.go"))
+	got, err := os.ReadFile(filepath.Join("..", "..", "..", filepath.FromSlash(pinFile)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(got, want) {
-		t.Errorf("internal/gen/cldr/cldr.go differs from what go run ./internal/gen/pin writes for its own pin:\n%s", want)
+		t.Errorf("internal/cldr/cldr.go differs from what go -C internal/gen run ./pin writes for its own pin:\n%s", want)
 	}
 }
 

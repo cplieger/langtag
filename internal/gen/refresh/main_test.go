@@ -18,7 +18,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cplieger/langtag/v3/internal/gen/cldr"
+	"github.com/cplieger/langtag/v3/internal/cldr"
 )
 
 type release struct {
@@ -103,6 +103,9 @@ type fakeGo struct {
 func (g *fakeGo) run(_ context.Context, root string, stdout io.Writer, env []string, args ...string) error {
 	call := strings.Join(append(slices.Clone(env), args...), " ")
 	g.calls = append(g.calls, call)
+	if args[0] == "-C" {
+		args = args[2:]
+	}
 	step := args[0]
 	if args[0] == "run" {
 		step = args[1]
@@ -110,7 +113,7 @@ func (g *fakeGo) run(_ context.Context, root string, stdout io.Writer, env []str
 	if step == g.fail {
 		return fmt.Errorf("go %s: exit status 1", strings.Join(args, " "))
 	}
-	if step == "./internal/gen/likely" {
+	if step == "./likely" {
 		_, err := io.WriteString(stdout, g.report)
 		return err
 	}
@@ -158,9 +161,9 @@ func movingGo() *fakeGo {
 	return &fakeGo{
 		report: "### Script table: changed rows (1)\n",
 		writes: map[string][]string{
-			"./internal/gen/pin": {"internal/gen/cldr/cldr.go"},
-			"generate":           {"scripttable.go", "names/table.go"},
-			"test":               {"names/testdata/names.golden"},
+			"./pin":    {"internal/cldr/cldr.go"},
+			"generate": {"scripttable.go", "names/table.go"},
+			"test":     {"names/testdata/names.golden"},
 		},
 	}
 }
@@ -287,8 +290,8 @@ func TestRunMovesThePin(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantCalls := []string{
-		"run ./internal/gen/likely -diff " + next,
-		"run ./internal/gen/pin -release " + next + " -json " + nextJSON("0.1"),
+		"-C internal/gen run ./likely -diff " + next,
+		"-C internal/gen run ./pin -release " + next + " -json " + nextJSON("0.1"),
 		"generate ./...",
 		"UPDATE_GOLDEN=1 test -count=1 -run ^TestNamesGolden$ ./names",
 	}
@@ -296,7 +299,7 @@ func TestRunMovesThePin(t *testing.T) {
 		t.Errorf("ran %q, want %q", g.calls, wantCalls)
 	}
 	wantOut := fmt.Sprintf("moved the pin from %s (cldr-json %s) to %s (cldr-json %s)\n", cldr.Release, cldr.JSONVersion, next, nextJSON("0.1")) +
-		"changed internal/gen/cldr/cldr.go\nchanged scripttable.go\nchanged names/table.go\nchanged names/testdata/names.golden\n"
+		"changed internal/cldr/cldr.go\nchanged scripttable.go\nchanged names/table.go\nchanged names/testdata/names.golden\n"
 	if w.String() != wantOut {
 		t.Errorf("printed %q, want %q", w.String(), wantOut)
 	}
@@ -307,7 +310,7 @@ func TestRunMovesThePin(t *testing.T) {
 	if want := body(cldr.Pinned(), cldr.Pin{Release: next, JSONVersion: nextJSON("0.1")}, g.report); gotBody != want {
 		t.Errorf("body.md = %q, want %q", gotBody, want)
 	}
-	wantChanges := []string{"internal/gen/cldr/cldr.go", "scripttable.go", "names/table.go", "names/testdata/names.golden"}
+	wantChanges := []string{"internal/cldr/cldr.go", "scripttable.go", "names/table.go", "names/testdata/names.golden"}
 	if changes := readProposal(t, out); !slices.Equal(changes, wantChanges) {
 		t.Errorf("proposal.json lists %q, want %q", changes, wantChanges)
 	}
@@ -335,7 +338,7 @@ func TestRunTakesTheReleaseFlag(t *testing.T) {
 	if err := run(t.Context(), &w, request{root: root, release: "release-48-2"}, api, g.run); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(g.calls, "run ./internal/gen/pin -release release-48-2 -json 48.2.3") {
+	if !slices.Contains(g.calls, "-C internal/gen run ./pin -release release-48-2 -json 48.2.3") {
 		t.Errorf("ran %q, want the pin moved to release-48-2 at cldr-json 48.2.3", g.calls)
 	}
 }
@@ -362,11 +365,11 @@ func TestRunRefuses(t *testing.T) {
 		"a malformed release tag": {release: "release-49/../x", wantErr: "want release-<major>"},
 		"the API refuses":         {status: http.StatusForbidden, wantErr: "403"},
 		"the report fails": {
-			latest: next, releases: published(nextJSON("0.0")), fail: "./internal/gen/likely",
+			latest: next, releases: published(nextJSON("0.0")), fail: "./likely",
 			wantErr: "report the script table's change", wantCalls: 1,
 		},
 		"the pin fails": {
-			latest: next, releases: published(nextJSON("0.0")), fail: "./internal/gen/pin",
+			latest: next, releases: published(nextJSON("0.0")), fail: "./pin",
 			wantErr: "move the pin", wantCalls: 2,
 		},
 		"the tables fail": {
@@ -375,7 +378,7 @@ func TestRunRefuses(t *testing.T) {
 		},
 		"the tables fail on a pinned copy": {
 			latest: next, releases: published(nextJSON("0.0")), fail: "generate",
-			wantErr: "restore an edited copy with git checkout, or fetch the file again and move its pin with go run ./internal/gen/pin -iso for ISO 639-2 or -registry for the registry", wantCalls: 3,
+			wantErr: "restore an edited copy with git checkout, or fetch the file again and move its pin with go -C internal/gen run ./pin -iso for ISO 639-2 or -registry for the registry", wantCalls: 3,
 		},
 		"the golden fails": {
 			latest: next, releases: published(nextJSON("0.0")), fail: "test",
@@ -497,7 +500,7 @@ func TestGeneratedListsEveryOutput(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if bytes.HasPrefix(b, []byte("// Code generated by go run ")) {
+		if bytes.HasPrefix(b, []byte("// Code generated by go ")) {
 			rel, err := filepath.Rel(root, path)
 			found = append(found, filepath.ToSlash(rel))
 			return err

@@ -70,7 +70,7 @@ func TestGeneratedFilesNameEveryOutput(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("GeneratedFiles = %v, want %v", got, want)
 	}
-	if found, ok := GeneratedFile("internal/gen/cldr/cldr.go"); ok {
+	if found, ok := GeneratedFile("internal/cldr/cldr.go"); ok {
 		t.Errorf("GeneratedFile names the pin itself as %v, want it absent: the pin answers its own staleness", found)
 	}
 }

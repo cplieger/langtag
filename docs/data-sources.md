@@ -2,7 +2,7 @@
 
 This page names the files behind langtag's generated tables, for a developer who reviews a regeneration or checks where an answer comes from.
 
-Every table reads one pin, [`internal/gen/cldr/cldr.go`](../internal/gen/cldr/cldr.go). It holds the CLDR release, the [cldr-json](https://github.com/unicode-org/cldr-json) release packaging it and the SHA-256 of every input file, and every generator reads it, so a build never mixes two CLDR versions. Each generated table's header names the release and the SHA-256 of each file it read, and `TestOnePin` fails when a header names anything else.
+Every table reads one pin, [`internal/cldr/cldr.go`](../internal/cldr/cldr.go). It holds the CLDR release, the [cldr-json](https://github.com/unicode-org/cldr-json) release packaging it and the SHA-256 of every input file, and every generator reads it, so a build never mixes two CLDR versions. Each generated table's header names the release and the SHA-256 of each file it read, and `TestOnePin` fails when a header names anything else.
 
 | Table | Inputs |
 | --- | --- |
@@ -53,7 +53,7 @@ A sign language that neither file names takes the Description the registry gives
 
 ## Regenerating
 
-An ordinary run downloads every CLDR and cldr-json file at the pinned release. It reads the two unversioned inputs, the ISO 639-2 file and the registry, from their copies in [`internal/gen/cldr/pinned`](../internal/gen/cldr/pinned). It refuses any file whose SHA-256 differs from the pin, then rewrites each table:
+The generators live in a module of their own, `internal/gen`, so `go -C internal/gen` runs each one, and the tables' `go generate` directives do the same. An ordinary run downloads every CLDR and cldr-json file at the pinned release. It reads the two unversioned inputs, the ISO 639-2 file and the registry, from their copies in [`internal/cldr/pinned`](../internal/cldr/pinned). It refuses any file whose SHA-256 differs from the pin, then rewrites each table:
 
 ```sh
 go generate ./...
@@ -65,7 +65,7 @@ A run that fails part way through those renames leaves the set half published. T
 
 A run that is killed outright removes nothing. It leaves its temporary directory in the module root, named `.generate-` and random characters. `git status` shows that directory as untracked. Delete it, then run the generator again.
 
-The pin command adds one refusal of its own. Its update keeps every digest the compiled tables hold, so it refuses unless `internal/gen/cldr/cldr.go` still holds exactly the pin that update was built from, and names the file to rebuild from. Running `-iso` and then `-registry` is safe, because the second run is refused when its update came from a pin the first run moved.
+The pin command adds one refusal of its own. Its update keeps every digest the compiled tables hold, so it refuses unless `internal/cldr/cldr.go` still holds exactly the pin that update was built from, and names the file to rebuild from. Running `-iso` and then `-registry` is safe, because the second run is refused when its update came from a pin the first run moved.
 
 Run one pin command at a time. Two running at the same time can both pass that check before either renames, and then the file holds whichever update was renamed last. Neither command fails, so both report success while the loser's digest is back to the value it had, and only reading the file afterwards shows it.
 
@@ -74,24 +74,24 @@ Generate in a worktree and commit the whole output in one revision. Only the com
 To move to a newer CLDR release, first report how the script table changes, then move the pin and regenerate. The pin command fetches every CLDR and cldr-json file at the new release, so it fails when cldr-json has not published it, and refuses a cldr-json release that packages another CLDR release (`release-<major>-<minor>` is cldr-json `<major>.<minor>.x`):
 
 ```sh
-go run ./internal/gen/likely -diff <tag> > likely-diff.md
-go run ./internal/gen/pin -release <tag> -json <cldr-json release>
+go -C internal/gen run ./likely -diff <tag> > likely-diff.md
+go -C internal/gen run ./pin -release <tag> -json <cldr-json release>
 go generate ./...
 UPDATE_GOLDEN=1 go test -run TestNamesGolden ./names
 ```
 
 The report compares the rows of the pinned `likelySubtags.xml` with those of `<tag>`, in memory, and writes no file. It names the languages whose `Tag.MultiScript` answer changes, including those that change through their macrolanguage (`kmr` through `ku`), and every row added, removed or given another script. An unchanged table writes nothing. Errors go to standard error. The pull request then shows every script, region and name change as a diff of the generated tables to review.
 
-The ISO 639-2 file has no versions, so moving the CLDR pin keeps its SHA-256, as it keeps the registry's. Neither publisher keeps an old version, so the bytes each pin names are committed under `internal/gen/cldr/pinned`, and the generators read those two files from there. Every table also reads a CLDR or cldr-json file, which the generators download at the pinned release and refuse on a SHA-256 mismatch, so regenerating needs the network. To take the Registration Authority's current file, move its pin with today's fetch date; the command rewrites the copy and the pin together:
+The ISO 639-2 file has no versions, so moving the CLDR pin keeps its SHA-256, as it keeps the registry's. Neither publisher keeps an old version, so the bytes each pin names are committed under `internal/cldr/pinned`, and the generators read those two files from there. Every table also reads a CLDR or cldr-json file, which the generators download at the pinned release and refuse on a SHA-256 mismatch, so regenerating needs the network. To take the Registration Authority's current file, move its pin with today's fetch date; the command rewrites the copy and the pin together:
 
 ```sh
-go run ./internal/gen/pin -iso
+go -C internal/gen run ./pin -iso
 ```
 
 To take a new registry File-Date from IANA, move the registry's pin the same way and regenerate:
 
 ```sh
-go run ./internal/gen/pin -registry
+go -C internal/gen run ./pin -registry
 go generate ./...
 ```
 
@@ -100,7 +100,7 @@ go generate ./...
 One command runs the steps above for the newest release:
 
 ```sh
-go run ./internal/gen/refresh
+go -C internal/gen run ./refresh
 ```
 
 It reads the latest CLDR release tag and the newest cldr-json release of that CLDR release, and fails when cldr-json has not published it yet. `-release <tag>` names another CLDR release. Otherwise it writes the script table's report, moves the pin, regenerates every table, updates the names golden and prints each path it changed.

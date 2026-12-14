@@ -11,7 +11,7 @@ import (
 
 // moduleRoot is the module root relative to this package's directory, which
 // is where the documented generator commands run.
-const moduleRoot = "../../.."
+const moduleRoot = "../.."
 
 // copyModule copies the module tree into a new directory and returns it,
 // leaving out the version control data, so a recovery test can put a whole
@@ -71,9 +71,9 @@ func runGo(t *testing.T, root string, args ...string) (string, error) {
 func TestGenerateDirectiveSurvivesAMissingTable(t *testing.T) {
 	t.Parallel()
 	for _, table := range []struct{ path, generator string }{
-		{"registrytable.go", "go run ./internal/gen/registry"},
-		{"scripttable.go", "go run ./internal/gen/likely"},
-		{"regiontable.go", "go run ./internal/gen/containment"},
+		{"registrytable.go", "go -C internal/gen run ./registry"},
+		{"scripttable.go", "go -C internal/gen run ./likely"},
+		{"regiontable.go", "go -C internal/gen run ./containment"},
 	} {
 		t.Run(table.path, func(t *testing.T) {
 			tree := copyModule(t)

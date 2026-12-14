@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/langtag/v3"
-	"github.com/cplieger/langtag/v3/internal/gen/cldr"
+	"github.com/cplieger/langtag/v3/internal/cldr"
 )
 
 func TestEnglish(t *testing.T) {

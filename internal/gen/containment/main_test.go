@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/langtag/v3/internal/gen/cldr"
+	"github.com/cplieger/langtag/v3/internal/cldr"
 )
 
 func doc(groups string) []byte {

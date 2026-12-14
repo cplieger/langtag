@@ -18,6 +18,6 @@ package langtag
 // The generated tables are published from here rather than from the files
 // they write, because go generate finds a directive by scanning source and
 // publication replaces each generated file whole.
-//go:generate go run ./internal/gen/likely
-//go:generate go run ./internal/gen/containment
-//go:generate go run ./internal/gen/registry
+//go:generate go -C internal/gen run ./likely
+//go:generate go -C internal/gen run ./containment
+//go:generate go -C internal/gen run ./registry
