@@ -2,22 +2,35 @@ package fetch
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/cplieger/go/httpclient/v2"
 )
 
 func TestGet(t *testing.T) {
 	t.Parallel()
 	const limit = 1 << 10
+	var flaky, missing atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/echo":
 			_, _ = w.Write([]byte(r.Header.Get("Authorization")))
 		case "/missing":
+			missing.Add(1)
 			http.NotFound(w, r)
+		case "/flaky":
+			if flaky.Add(1) == 1 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			_, _ = w.Write([]byte("ok"))
 		case "/max":
 			_, _ = w.Write(make([]byte, limit))
 		case "/endless":
@@ -40,6 +53,16 @@ func TestGet(t *testing.T) {
 		if _, err := Get(t.Context(), srv.URL+"/missing", nil, limit); err == nil || !strings.Contains(err.Error(), "404") {
 			t.Errorf("Get of a 404 = %v, want an error naming the status", err)
 		}
+		if n := missing.Load(); n != 1 {
+			t.Errorf("Get of a 404 asked %d times, want once: a 404 is not transient", n)
+		}
+	})
+	t.Run("transient", func(t *testing.T) {
+		t.Parallel()
+		body, err := Get(t.Context(), srv.URL+"/flaky", nil, limit)
+		if err != nil || string(body) != "ok" {
+			t.Errorf("Get after one 503 = %q, %v; want the retried body", body, err)
+		}
 	})
 	t.Run("at the bound", func(t *testing.T) {
 		t.Parallel()
@@ -53,8 +76,34 @@ func TestGet(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 		defer cancel()
 		_, err := Get(ctx, srv.URL+"/endless", nil, limit)
-		if err == nil || !strings.Contains(err.Error(), "larger than") {
-			t.Errorf("Get of an endless body = %v, want the size refusal", err)
+		var tooLarge *httpclient.ResponseTooLargeError
+		if !errors.As(err, &tooLarge) || tooLarge.Limit() != limit {
+			t.Errorf("Get of an endless body = %v, want the size refusal at %d bytes", err, limit)
 		}
 	})
+}
+
+// TestGetRefusesARedirectToAnotherHost checks the client refuses a redirect
+// that leaves the requested host, so a header such as the refresh's GitHub
+// token never reaches it. localhost and 127.0.0.1 are different hosts to the
+// policy, which follows one host on any port.
+func TestGetRefusesARedirectToAnotherHost(t *testing.T) {
+	t.Parallel()
+	var reached atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Add(1) }))
+	t.Cleanup(other.Close)
+	u, err := url.Parse(other.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := "http://localhost:" + u.Port() + "/"
+	srv := httptest.NewServer(http.RedirectHandler(target, http.StatusFound))
+	t.Cleanup(srv.Close)
+	_, err = Get(t.Context(), srv.URL+"/", http.Header{"Authorization": {"Bearer test-token"}}, 1<<10)
+	if _, ok := errors.AsType[*httpclient.RedirectRefusedError](err); !ok {
+		t.Errorf("Get redirected to %s = %v, want the redirect refusal", target, err)
+	}
+	if n := reached.Load(); n != 0 {
+		t.Errorf("the other host was asked %d times, want none", n)
+	}
 }

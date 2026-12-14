@@ -4,38 +4,34 @@ package fetch
 import (
 	"context"
 	"fmt"
-	"io"
 	"maps"
 	"net/http"
 	"time"
+
+	"github.com/cplieger/go/httpclient/v2"
 )
 
-// Get returns the body at url, requested with header, refusing a status
-// other than 200 and a body over limit bytes, which it stops reading once
-// limit+1 bytes arrive.
+// client bounds each attempt; a redirect is followed only to the same host.
+var client = httpclient.New(2 * time.Minute)
+
+// attempts is how many times Get asks before it fails: the monthly refresh
+// reads a dozen files, and one transient 5xx or a failed connection should
+// not cost a run.
+const attempts = 3
+
+// Get returns the body at url, requested with header, retrying a retryable
+// status or a transport error before the response arrives. It refuses a
+// status other than 2xx, and a body over limit bytes with a
+// *httpclient.ResponseTooLargeError, which it stops reading once limit+1
+// bytes arrive.
 func Get(ctx context.Context, url string, header http.Header, limit int) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
-	if err != nil {
-		return nil, err
-	}
-	maps.Copy(req.Header, header)
-	client := &http.Client{Timeout: 3 * time.Minute}
-	resp, err := client.Do(req)
+	body, err := httpclient.GetBytes(ctx, client, url,
+		httpclient.WithMaxAttempts(attempts),
+		httpclient.WithMaxBodyBytes(int64(limit)),
+		httpclient.WithHeaders(func(r *http.Request) { maps.Copy(r.Header, header) }),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("fetch %s: %w", url, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("fetch %s: %s", url, resp.Status)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
-	if err != nil {
-		return nil, fmt.Errorf("fetch %s: %w", url, err)
-	}
-	if len(body) > limit {
-		return nil, fmt.Errorf("fetch %s: larger than %d bytes", url, limit)
 	}
 	return body, nil
 }
