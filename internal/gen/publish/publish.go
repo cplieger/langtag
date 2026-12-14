@@ -4,12 +4,16 @@ package publish
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strconv"
+	"runtime"
+	"strings"
+
+	"github.com/cplieger/go/filesafe"
 )
 
 // Output is one file a generator writes, Path relative to the module root.
@@ -23,52 +27,96 @@ type Output struct {
 	Was []byte
 }
 
-// rename is the publication's install step, as a package variable so that a
+// commit is the publication's install step, as a package variable so that a
 // test can fail it and read the state that leaves. A test that swaps it does
 // not run in parallel.
-var rename = os.Rename
+var commit = (*filesafe.PendingFile).Commit
 
-// Write writes outs under root. Every destination is validated and
-// every body written in a temporary directory before the first rename, so a
-// refusal or a failure while building leaves the tree as it was, and one
-// rename replaces a whole file.
-//
-// A failure part way through the renames leaves the set half published,
-// which git shows and git checkout undoes.
-func Write(root string, outs []Output) error {
-	dests := make([]string, len(outs))
-	for i, o := range outs {
-		dests[i] = filepath.Join(root, filepath.FromSlash(o.Path))
-		if err := checkDestination(dests[i], o.Was); err != nil {
-			return err
-		}
-	}
-	// The temporary directory lives under root so that every rename out of
-	// it stays on one filesystem.
-	dir, err := os.MkdirTemp(root, ".generate-")
+// Write writes outs under root. Every destination is validated and every
+// body staged beside it before the first commit, so a refusal or a staging
+// failure leaves the tree as it was. Each commit syncs one staged file,
+// renames it into place and syncs its directory; a commit failure leaves the
+// set half published, which git shows and git checkout undoes. A file
+// filesafe could not confirm durable is reported once the whole set is
+// published.
+func Write(ctx context.Context, root string, outs []Output) error {
+	r, err := os.OpenRoot(root)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	staged, err := stageAll(dir, outs)
-	if err != nil {
-		return err
-	}
-	for i := range dests {
-		if err := rename(staged[i], dests[i]); err != nil {
+	defer func() { _ = r.Close() }()
+	for _, o := range outs {
+		if err := checkDestination(r, root, o); err != nil {
 			return err
 		}
+	}
+	pending := make([]staged, 0, len(outs))
+	// Close removes an uncommitted staging file and does nothing after a
+	// commit.
+	defer func() {
+		for _, s := range pending {
+			_ = s.file.Close()
+		}
+	}()
+	for _, o := range outs {
+		p, err := filesafe.NewPendingFileInRoot(ctx, r, filepath.FromSlash(o.Path), writeOptions()...)
+		if err != nil {
+			return fmt.Errorf("publish %s: %w", o.Path, err)
+		}
+		pending = append(pending, staged{file: p, path: o.Path})
+		if _, err := p.Write(o.Body); err != nil {
+			return fmt.Errorf("publish %s: %w", o.Path, err)
+		}
+	}
+	return commitAll(ctx, pending)
+}
+
+// staged is one output's body written to its staging file, path as the
+// Output named it.
+type staged struct {
+	file *filesafe.PendingFile
+	path string
+}
+
+// commitAll commits pending in order and stops at the first failure. A
+// file filesafe could not confirm durable does not stop it: once every file
+// is committed it fails naming each such file.
+func commitAll(ctx context.Context, pending []staged) error {
+	var notDurable []string
+	for _, s := range pending {
+		res, err := commit(s.file, ctx)
+		if err != nil {
+			return fmt.Errorf("publish %s: %w", s.path, err)
+		}
+		if !res.Durable {
+			notDurable = append(notDurable, s.path)
+		}
+	}
+	if len(notDurable) > 0 {
+		return fmt.Errorf("published %s, but filesafe could not confirm it survives a crash: its directory sync failed, or the volume cannot promise one", strings.Join(notDurable, ", "))
 	}
 	return nil
 }
 
+// writeOptions makes a published table readable by every reader of the
+// repo whatever the umask; filesafe refuses a mode on Windows, whose chmod
+// sets only the read-only attribute.
+func writeOptions() []filesafe.WriteOption {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	return []filesafe.WriteOption{filesafe.WithMode(0o644)}
+}
+
 // checkDestination refuses a destination that is neither absent nor a
-// regular file, and one holding bytes other than the was its update was
+// regular file, and one holding bytes other than the Was its update was
 // built from.
-func checkDestination(dest string, was []byte) error {
-	fi, err := os.Lstat(dest)
+func checkDestination(r *os.Root, root string, o Output) error {
+	name := filepath.FromSlash(o.Path)
+	dest := filepath.Join(root, name)
+	fi, err := r.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
-		if was != nil {
+		if o.Was != nil {
 			return fmt.Errorf("%s is absent and this update was built from its bytes, so another generator run moved it; run the command again", dest)
 		}
 		return nil
@@ -79,35 +127,15 @@ func checkDestination(dest string, was []byte) error {
 	if !fi.Mode().IsRegular() {
 		return fmt.Errorf("%s is not a regular file", dest)
 	}
-	if was == nil {
+	if o.Was == nil {
 		return nil
 	}
-	body, err := os.ReadFile(dest)
+	body, err := r.ReadFile(name)
 	if err != nil {
 		return err
 	}
-	if !bytes.Equal(body, was) {
+	if !bytes.Equal(body, o.Was) {
 		return fmt.Errorf("%s no longer holds the bytes this update was built from, so another generator run moved it; rebuild and run the command again to update %s from what it holds now", dest, dest)
 	}
 	return nil
-}
-
-// stageAll writes every body in dir, named by its index so that two
-// destinations sharing a base name cannot collide, and returns the staged
-// paths in outs' order.
-func stageAll(dir string, outs []Output) ([]string, error) {
-	staged := make([]string, len(outs))
-	for i, o := range outs {
-		staged[i] = filepath.Join(dir, strconv.Itoa(i))
-		//nolint:gosec // G306: a generated table committed to the repo is world-readable.
-		if err := os.WriteFile(staged[i], o.Body, 0o644); err != nil {
-			return nil, err
-		}
-		// WriteFile's mode is masked by the umask the generator ran under,
-		// and a published table is readable by every reader of the repo.
-		if err := os.Chmod(staged[i], 0o644); err != nil {
-			return nil, err
-		}
-	}
-	return staged, nil
 }

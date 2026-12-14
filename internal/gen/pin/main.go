@@ -106,7 +106,7 @@ func run(ctx context.Context, root string, req request, get getFunc) error {
 	if err != nil {
 		return err
 	}
-	return publish.Write(root, append(outs, publish.Output{Path: pinFile, Body: src, Was: was}))
+	return publish.Write(ctx, root, append(outs, publish.Output{Path: pinFile, Body: src, Was: was}))
 }
 
 // pin returns the CLDR pin req moves to, refusing a request that moves

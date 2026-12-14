@@ -61,7 +61,7 @@ func run(ctx context.Context, dir string, read readFunc) error {
 	if err != nil {
 		return err
 	}
-	return publish.Write(dir, []publish.Output{{Path: tableFile, Body: table}})
+	return publish.Write(ctx, dir, []publish.Output{{Path: tableFile, Body: table}})
 }
 
 // report writes to w writeDiff's report of the table moving from the pinned
