@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -80,4 +81,29 @@ func TestGet(t *testing.T) {
 			t.Errorf("Get of an endless body = %v, want the size refusal at %d bytes", err, limit)
 		}
 	})
+}
+
+// TestGetRefusesARedirectToAnotherHost checks the client refuses a redirect
+// that leaves the requested host, so a header such as the refresh's GitHub
+// token never reaches it. localhost and 127.0.0.1 are different hosts to the
+// policy, which follows one host on any port.
+func TestGetRefusesARedirectToAnotherHost(t *testing.T) {
+	t.Parallel()
+	var reached atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Add(1) }))
+	t.Cleanup(other.Close)
+	u, err := url.Parse(other.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := "http://localhost:" + u.Port() + "/"
+	srv := httptest.NewServer(http.RedirectHandler(target, http.StatusFound))
+	t.Cleanup(srv.Close)
+	_, err = Get(t.Context(), srv.URL+"/", http.Header{"Authorization": {"Bearer test-token"}}, 1<<10)
+	if _, ok := errors.AsType[*httpclient.RedirectRefusedError](err); !ok {
+		t.Errorf("Get redirected to %s = %v, want the redirect refusal", target, err)
+	}
+	if n := reached.Load(); n != 0 {
+		t.Errorf("the other host was asked %d times, want none", n)
+	}
 }

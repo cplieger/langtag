@@ -15,13 +15,15 @@ import (
 var client = httpclient.New(2 * time.Minute)
 
 // attempts is how many times Get asks before it fails: the monthly refresh
-// reads a dozen files, and one transient 5xx or reset should not cost a run.
+// reads a dozen files, and one transient 5xx or a failed connection should
+// not cost a run.
 const attempts = 3
 
-// Get returns the body at url, requested with header, retrying a transient
-// failure. It refuses a status other than 2xx, and a body over limit bytes
-// with a *httpclient.ResponseTooLargeError, which it stops reading once
-// limit+1 bytes arrive.
+// Get returns the body at url, requested with header, retrying a retryable
+// status or a transport error before the response arrives. It refuses a
+// status other than 2xx, and a body over limit bytes with a
+// *httpclient.ResponseTooLargeError, which it stops reading once limit+1
+// bytes arrive.
 func Get(ctx context.Context, url string, header http.Header, limit int) ([]byte, error) {
 	body, err := httpclient.GetBytes(ctx, client, url,
 		httpclient.WithMaxAttempts(attempts),
