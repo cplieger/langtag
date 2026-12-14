@@ -59,11 +59,11 @@ The generators live in a module of their own, `internal/gen`, so `go -C internal
 go generate ./...
 ```
 
-Each generator publishes its outputs as one set. It validates every destination first, then writes every body into a temporary directory under the module root. From there it renames each body into place. A refusal or a failure while the set is being built leaves the tree as it was. One rename replaces a whole file, so no destination holds part of a body.
+Each generator publishes its outputs as one set through [filesafe](https://github.com/cplieger/go/tree/main/filesafe). It validates every destination first, then stages every body, synced to disk, in a file beside its destination. Only then does it rename each body into place and sync its directory. A refusal or a failure while the set is being staged leaves the tree as it was. One rename replaces a whole file, so no destination holds part of a body.
 
 A run that fails part way through those renames leaves the set half published. The tables are committed, so `git status` shows that state and `git checkout` undoes it. Run the generator again to republish the set.
 
-A run that is killed outright removes nothing. It leaves its temporary directory in the module root, named `.generate-` and random characters. `git status` shows that directory as untracked. Delete it, then run the generator again.
+A run that is killed outright removes nothing. It leaves a staged file beside each destination it had not renamed yet, named `.atomicfile-`, digits and `.tmp`. `git status` shows them as untracked. Delete them, then run the generator again.
 
 The pin command adds one refusal of its own. Its update keeps every digest the compiled tables hold, so it refuses unless `internal/cldr/cldr.go` still holds exactly the pin that update was built from, and names the file to rebuild from. Running `-iso` and then `-registry` is safe, because the second run is refused when its update came from a pin the first run moved.
 

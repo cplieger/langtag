@@ -75,7 +75,7 @@ func run(ctx context.Context, dir string, read readFunc) error {
 	if !ok {
 		return fmt.Errorf("%s is not one of cldr.GeneratedFiles(), so a half-finished regeneration would leave it unnoticed", prefixFile)
 	}
-	return publish.Write(dir, []publish.Output{{Path: tableFile, Body: table}, {Path: prefixFile, Body: renderPrefixes(t, g)}})
+	return publish.Write(ctx, dir, []publish.Output{{Path: tableFile, Body: table}, {Path: prefixFile, Body: renderPrefixes(t, g)}})
 }
 
 type supplementalMetadata struct {

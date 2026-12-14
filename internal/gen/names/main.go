@@ -92,7 +92,7 @@ func run(ctx context.Context, root string, read readFunc) error {
 	if err != nil {
 		return err
 	}
-	return publish.Write(root, []publish.Output{{Path: tableFile, Body: table}})
+	return publish.Write(ctx, root, []publish.Output{{Path: tableFile, Body: table}})
 }
 
 // generate returns table.go's source for in, read at cldr-json release
