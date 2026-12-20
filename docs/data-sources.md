@@ -35,7 +35,7 @@ Every group row counts, including the grouping rows (`419`, `EU`, `UN`) and the 
 
 ## Language Subtag Registry
 
-`registrytable.go` holds what `Parse` checks before and after `x/text`, as [Parsing language tags](parsing.md#grammar) describes. From the registry it takes each extlang's Prefix, the 17 irregular and 9 regular grandfathered tags, each registered variant's Prefixes and the Preferred-Value of the 19 redundant `sgn-XX` tags. From `supplementalMetadata.xml` it takes the ISO 639-2 spellings that fold onto an extlang Prefix, such as `zho` onto `zh`.
+`registrytable.go` holds what `Parse` checks before and after `x/text`, as [Parsing language tags](parsing.md#grammar) describes. From the registry it takes each extlang's Prefix, the 17 irregular and 9 regular grandfathered tags and each registered variant's Prefixes. It also takes the Preferred-Value of the 19 redundant `sgn-XX` tags and of each language subtag the registry deprecates, such as `bih` for `bh`. From `supplementalMetadata.xml` it takes the ISO 639-2 spellings that fold onto an extlang Prefix, such as `zho` onto `zh`.
 
 It takes the languages of `zh-min` and `cel-gaulish` from there too, since the registry leaves both without a Preferred-Value. It also takes the variant aliases that change the language, such as `hy_arevmda` to `hyw`, and the `aaland` region alias. The last is the one script alias, `Qaai` to `Zinh`, which `Parse` applies to a stated script itself. The table's header names both sources, the registry's File-Date and the SHA-256 of each file.
 
@@ -45,7 +45,7 @@ The generator also writes `testdata/variant-prefixes.txt`, the registry's varian
 
 `names/table.go` holds the names `names.English` composes. The language, script and region names and the display pattern, `{0} ({1})` with a comma between a script and a region, come from CLDR's English locale in cldr-json. The table keeps the entries keyed by one subtag and drops the combined ones, so `pt-BR` is "Portuguese (Brazil)" and never "Brazilian Portuguese". Scripts take their in-context names ("Simplified") and regions their long names ("Hong Kong SAR China").
 
-A language CLDR's English locale leaves unnamed takes the first English name the ISO 639-2 Registration Authority gives it. CLDR 49 names no `cnr`, so Montenegrin comes from that file. Where `Parse` turns a listed code into a subtag with no name of its own, that subtag takes the code's name: ISO 639-2 lists `bih`, which `Parse` reads as `bh`, so `bh` is "Bihari languages" too.
+A language CLDR's English locale leaves unnamed takes the first English name the ISO 639-2 Registration Authority gives it. CLDR 49 names no `cnr`, so Montenegrin comes from that file. Where `Parse` turns a listed code into a subtag with no name of its own, that subtag takes the code's name.
 
 A sign language that neither file names takes the Description the registry gives it. The generator reads the registry's redundant `sgn-XX` records, takes the Preferred-Value of each, and gives that subtag the Description of its own language record: `sgn-GB` prefers `bfi`, whose record reads "British Sign Language". CLDR 49 names `ase` alone of the nineteen and the ISO 639-2 file names none, so eighteen rows come from the registry. The generator refuses a Preferred-Value the registry describes as no language, and a registry naming no sign language for any redundant `sgn` tag.
 

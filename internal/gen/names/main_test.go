@@ -39,10 +39,10 @@ func baseFixture() fixture {
 		separator:   "{0}, {1}",
 		locale:      "en",
 		iso: "\uFEFFben||bn|Bengali|bengali\n" +
-			"bih|||Bihari languages|langues biharis\n" +
 			"cat||ca|Catalan; Valencian|catalan; valencien\n" +
 			"cnr|||Montenegrin|monténégrin\n" +
 			"fre|fra|fr|French|français\n" +
+			"mol||mo|Moldavian|moldave\n" +
 			"qaa-qtz|||Reserved for local use|réservée à l'usage local\n" +
 			"tib|bod|bo|Tibetan|tibétain\n" +
 			"xxb|xxt||Fixture|fixture\n",
@@ -214,8 +214,8 @@ func TestGenerateRows(t *testing.T) {
 		`{"fr", "French"}`,       // keyed by the two-letter code
 		`{"bo", "Tibetan"}`,
 		`{"xxt", "Fixture"}`, // the terminology code before the bibliographic one
-		`{"bih", "Bihari languages"}`,
-		`{"bh", "Bihari languages"}`, // under the subtag Parse canonicalizes bih to
+		`{"mo", "Moldavian"}`,
+		`{"ro", "Moldavian"}`, // under the subtag Parse canonicalizes mo to
 		`{"tl", "Tagalog"}`,
 		`{"fil", "Filipino"}`,
 		`{"Hant", "Traditional"}`,

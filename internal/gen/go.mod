@@ -6,11 +6,9 @@ require (
 	github.com/cplieger/go/filesafe v1.3.0-dev.16
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.19
 	github.com/cplieger/langtag/v3 v3.0.0-00010101000000-000000000000
+	golang.org/x/text v0.45.0
 )
 
-require (
-	golang.org/x/net v0.65.0 // indirect
-	golang.org/x/text v0.45.0 // indirect
-)
+require golang.org/x/net v0.65.0 // indirect
 
 replace github.com/cplieger/langtag/v3 => ../..

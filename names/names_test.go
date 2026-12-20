@@ -123,8 +123,7 @@ func TestFromName(t *testing.T) {
 		{"British Sign Language", "bfi"},
 		{"Tagalog", "fil"},
 		{"Serbo-Croatian", "sr-Latn"},
-		// Listed under bh and bih.
-		{"Bihari languages", "bh"},
+		{"Bihari languages", "bih"},
 		// Names that spell a code: ga is also Irish's code.
 		{"fon", "fon"},
 		{"ga", "gaa"},
@@ -165,8 +164,8 @@ func TestFromNameRefuses(t *testing.T) {
 	}
 }
 
-// TestFromNameReadsEveryListedName holds FromName to the ballot's rule over
-// the whole table: a name gives Parse of its code, of its one two-letter code
+// TestFromNameReadsEveryListedName holds FromName to its rule over the whole
+// table: a name gives Parse of its code, of its one two-letter code
 // where several share it. A shared name the rule cannot decide, because its
 // codes Parse as different tags and no one of them has two letters, fails.
 func TestFromNameReadsEveryListedName(t *testing.T) {
@@ -449,5 +448,18 @@ func TestEnglishOverTheSignLanguageReplacements(t *testing.T) {
 		if !ok || got != c.name {
 			t.Errorf("English(%q) = (%q, %v), want (%q, true)", tag, got, ok, c.name)
 		}
+	}
+}
+
+// TestLanguagesListTheRegistrySubtag: the registry replaces bh with bih, so
+// the table names bih and no bh.
+func TestLanguagesListTheRegistrySubtag(t *testing.T) {
+	t.Parallel()
+	listed := map[string]bool{}
+	for _, l := range Languages() {
+		listed[l.Code] = true
+	}
+	if !listed["bih"] || listed["bh"] {
+		t.Errorf("Languages lists bih %v and bh %v, want bih only", listed["bih"], listed["bh"])
 	}
 }

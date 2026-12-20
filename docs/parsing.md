@@ -42,7 +42,7 @@ Only the dominant variety folds. `nob` folds onto `no` and `cmn` onto `zh`, whil
 
 `Tag.StatedScript` and `Tag.Region` report the script and region subtags the canonical form states, and the empty string when it states none. `Tag.MultiScript` reports whether CLDR writes the language in a script that varies by region, as it does for Chinese, Serbian and Kurdish.
 
-`Tag.ISO3` reports the ISO 639-3 code of the tag's own language subtag, before macrolanguage folding: `fra` for `fr-CA`, `nob` for `nb` and `nor` for `no`. Use it for an API that keys on three-letter codes. It is empty for the zero `Tag`. `Tag.ISO1` reports the same subtag when it has two letters, `fr` for `fr-CA` and `fra`. `Parse` writes a language that has an ISO 639-1 code in that code, so use `ISO1` for an API that keys on two-letter codes. It is empty for a three-letter subtag, such as `cmn` or `yue`, and for the zero `Tag`.
+`Tag.ISO3` reports the ISO 639-3 code of the tag's own language subtag, before macrolanguage folding: `fra` for `fr-CA`, `nob` for `nb` and `nor` for `no`. Use it for an API that keys on three-letter codes. `Tag.ISO1` reports the same subtag when it has two letters, `fr` for `fr-CA` and `fra`. `Parse` writes a language that has an ISO 639-1 code in that code, so use `ISO1` for an API that keys on two-letter codes. Both are empty for the zero `Tag`, and `ISO1` is empty for a three-letter subtag, such as `cmn` or `yue`.
 
 ## Grammar
 
@@ -71,11 +71,16 @@ The registry's grandfathered tags are matched whole, letter case folded. The 17 
 
 ## Aliases
 
-After `x/text` canonicalizes the kept core, `Parse` applies three kinds of alias that change the language, generated from pinned data as [Data sources](data-sources.md#language-subtag-registry) describes:
+After `x/text` canonicalizes the kept core, `Parse` applies three kinds of alias, generated from pinned data as [Data sources](data-sources.md#language-subtag-registry) describes:
 
 - The registry's 19 redundant `sgn-XX` tags, whose region names one sign language: `sgn-US` is `ase` and `sgn-GB` is `bfi`. A stated script is kept (`sgn-Latn-US` is `ase-Latn`). The region is read after `x/text` canonicalizes it, so any region spelling it folds onto one of the 19 takes the alias too: `sgn-UK` and `sgn-826` are `bfi`, `sgn-DD` is `gsg` and `sgn-FX` is `fsl`.
 - CLDR's language-changing variant aliases from `supplementalMetadata.xml`: `hy-arevmda` is `hyw` and `nor-bokmal` is `nb`, keeping the script and region. When an input carries two of these variants, the first one written decides, so `no-bokmal-nynorsk` is `nb` and `no-nynorsk-bokmal` is `nn`.
-- CLDR's `aaland` region alias: `sv-aaland` is `sv-AX`, while a region the input states wins, so `sv-FI-aaland` is `sv-FI`. A region `x/text` supplies does not, so `mo-aaland` is `ro-AX`.
+- CLDR's `aaland` region alias: `sv-aaland` is `sv-AX`, while a region the input states wins, so `sv-FI-aaland` is `sv-FI`.
+
+Before those aliases, `Parse` applies two rules from the pinned registry, which `x/text`'s older data misses for some inputs:
+
+- A language subtag the registry deprecates with a Preferred-Value is that value ([RFC 5646 §4.5](https://www.rfc-editor.org/rfc/rfc5646#section-4.5)). `bh` and `bih` are `bih`, `dek` is `sqm`, `mrd` is `mgp`, `nte` is `eko`, `shl` is `mrh` and `yol` is `enm`, each keeping a stated script and region. `Tag.Language` of `bih` is `bho`, the language CLDR folds both codes onto.
+- `Parse` keeps no region the input does not state. `x/text` reads `mo` and `mol` as `ro-MD`. The registry's Preferred-Value for `mo` is `ro`, and CLDR 49 maps both `mo` and `mol` to `ro`, so both are `ro`. `mo-MD` stays `ro-MD`. The two exceptions are the region the `aaland` alias names (`mo-aaland` is `ro-AX`) and the region of an irregular grandfathered tag's Preferred-Value (`en-GB-oed` is `en-GB`).
 
 No other CLDR alias is applied, except CLDR's one script alias, `Qaai` to `Zinh`, which `Parse` applies to a stated script itself (`en-Qaai` is `en-Zinh`). An irregular grandfathered tag takes the registry's Preferred-Value through `x/text`, where the registry gives it one. A regular one takes its Preferred-Value from the registry table, or for `zh-min` and `cel-gaulish`, which the registry leaves without one, the language CLDR gives them (`nan` and `xtg`).
 

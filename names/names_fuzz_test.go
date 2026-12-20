@@ -23,8 +23,8 @@ func FuzzFromName_foldAndTrimInvariant(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, name string) {
 		got, ok := FromName(name)
-		if !ok && !got.IsZero() {
-			t.Fatalf("FromName(%q) refused with %q, want the zero Tag", name, got)
+		if ok == got.IsZero() {
+			t.Fatalf("FromName(%q) = %q, %v: an answer is a Tag and a refusal the zero Tag", name, got, ok)
 		}
 		if ok && len(name) > maxInputBytes {
 			t.Fatalf("FromName answered %q for %d bytes, over the cap", got, len(name))

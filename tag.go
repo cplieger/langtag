@@ -83,6 +83,7 @@ func parse(raw string) (Tag, refusal) {
 	// for a placeholder tag: language.Parse("und").Base() answers "en", which
 	// would silently turn an untagged track into English.
 	rawBase, aliasScript, rawRegion := t.Raw()
+	rawBase, rawRegion = g.registry(k.lang, rawBase, rawRegion)
 	// The core carries no stated script, so x/text supplies one only through
 	// a language alias (sh gives sr-Latn); a stated script wins. x/text
 	// reports an absent subtag as the zero value, whose String is a real code
@@ -119,7 +120,7 @@ func parse(raw string) (Tag, refusal) {
 	// the language only through an identity alias, already applied, and the
 	// key must survive a round trip (a fuzz run found
 	// Parse("AA-u-0A-0A-u-00-00") re-parsing to something shorter).
-	own, macroBase := multiscript.Subtags(rawBase)
+	own, macroBase := subtags(rawBase)
 	out := Tag{macroBase: macroBase}
 	out.canon, out.scriptAt, out.regionAt = canonical(own, script, region)
 	// An unstated script is read from the pinned table, never from x/text's
@@ -132,14 +133,39 @@ func parse(raw string) (Tag, refusal) {
 	return out, refusal{}
 }
 
+// registry applies the pinned registry before x/text's older alias data: a
+// language it deprecates with a Preferred-Value, lang as the input names it,
+// is that value, and no region the input does not state is kept (x/text
+// reads mo as ro-MD, the registry ro).
+func (g *tagScan) registry(lang string, base language.Base, region language.Region) (language.Base, language.Region) {
+	var lb [8]byte
+	if pref, found := preferredLanguages[string(lowerInto(&lb, lang))]; found {
+		base = language.MustParseBase(pref)
+	}
+	if g.irregular == "" && !g.statedRegion {
+		region = language.Region{}
+	}
+	return base, region
+}
+
+// subtags returns base's own subtag as the registry spells it (x/text writes
+// bih as bh, which the registry deprecates for bih) and its macrolanguage.
+func subtags(base language.Base) (own, macro string) {
+	own, macro = multiscript.Subtags(base)
+	if pref, found := preferredLanguages[own]; found {
+		own = pref
+	}
+	return own, macro
+}
+
 // maxCanonBytes bounds a canonical form, language[-Script][-Region]: a
 // language subtag of at most 8 bytes (RFC 5646 §2.2.1), then a 4-byte
 // script and a 3-byte region, each after a separator.
 const maxCanonBytes = 8 + 1 + 4 + 1 + 3
 
 // canonical returns the canonical BCP 47 form of a language, script and
-// region, each as x/text spells it and the last two empty when absent, with
-// the offsets of the script and the region in it, 0 for an absent one.
+// region, the last two as x/text spells them and empty when absent, with the
+// offsets of the script and the region in it, 0 for an absent one.
 //
 // It replaces language.Compose: a composed tag reaches x/text's compact
 // core, which packs a script id above 255 into eight bits, so composing

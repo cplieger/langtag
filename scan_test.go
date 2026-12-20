@@ -87,7 +87,7 @@ var grammarRows = map[string]map[string]string{
 	},
 	"variant with a CLDR region alias": {
 		"sv-aaland": "sv-AX", "en-aaland": "en-AX", "sv-FI-aaland": "sv-FI",
-		"mo-aaland": "ro-AX", "mo-Latn-aaland": "ro-Latn-AX", "mo-MD-aaland": "ro-MD", "mo": "ro-MD",
+		"mo-aaland": "ro-AX", "mo-Latn-aaland": "ro-Latn-AX", "mo-MD-aaland": "ro-MD", "mo": "ro",
 	},
 	// x/text refuses the first: its variant loop stops at the first variant
 	// out of its index order past the eighth. RFC 5646 caps neither count
@@ -971,6 +971,14 @@ func TestRegistryValuesParse(t *testing.T) {
 			t.Errorf("generated table names %q, a qaa-to-qtz private-use code: identity would answer a language Parse promises not to", l)
 		}
 	}
+	// A Preferred-Value x/text spells as another code (bih as bh) still parses:
+	// Parse writes it from this table, never from x/text.
+	for sub, l := range preferredLanguages {
+		_, err := language.ParseBase(l)
+		if _, bad := nonLanguages[l]; err != nil || bad || isPrivateUse(l) {
+			t.Errorf("preferredLanguages[%q] = %q, a language Parse cannot answer (%v)", sub, l, err)
+		}
+	}
 	for v, r := range variantRegions {
 		if rg, err := language.ParseRegion(r); err != nil || rg.String() != r {
 			t.Errorf("variant %q: language.ParseRegion(%q) = (%v, %v), want %q itself", v, r, rg, err, r)
@@ -1022,6 +1030,179 @@ func TestMigrationRefusalExamples(t *testing.T) {
 		}
 		if got, ok := Parse(c.accepted); !ok || got.String() != c.key {
 			t.Errorf("Parse(%q) = (%q, %v), want %q", c.accepted, got, ok, c.key)
+		}
+	}
+}
+
+// registryPreferred maps every language subtag the pinned registry deprecates
+// with a Preferred-Value to that value, read from the registry copy itself.
+func registryPreferred(t *testing.T) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, rec := range registryRecords(t) {
+		if rec["Type"] == "language" && rec["Preferred-Value"] != "" {
+			out[rec["Subtag"]] = rec["Preferred-Value"]
+		}
+	}
+	if len(out) < 100 || out["iw"] != "he" || out["bh"] != "bih" {
+		t.Fatalf("read %d language Preferred-Values from the registry, iw %q, bh %q", len(out), out["iw"], out["bh"])
+	}
+	return out
+}
+
+func everyCode() []string {
+	var out []string
+	for a := byte('a'); a <= 'z'; a++ {
+		for b := byte('a'); b <= 'z'; b++ {
+			out = append(out, string([]byte{a, b}))
+			for c := byte('a'); c <= 'z'; c++ {
+				out = append(out, string([]byte{a, b, c}))
+			}
+		}
+	}
+	return out
+}
+
+func TestPreferredLanguagesMatchThePin(t *testing.T) {
+	t.Parallel()
+	want := registryPreferred(t)
+	for sub, pv := range want {
+		if got := preferredLanguages[sub]; got != pv {
+			t.Errorf("preferredLanguages[%q] = %q, want the registry's %q", sub, got, pv)
+		}
+	}
+	for sub := range preferredLanguages {
+		if _, found := want[sub]; !found {
+			t.Errorf("preferredLanguages holds %q, which the registry does not replace", sub)
+		}
+	}
+}
+
+// TestParseAnswersThePreferredValue holds Parse to RFC 5646 §4.5's canonical
+// form: never a language subtag the registry replaces.
+func TestParseAnswersThePreferredValue(t *testing.T) {
+	t.Parallel()
+	preferred := registryPreferred(t)
+	for sub, pv := range preferred {
+		_, known := language.ParseBase(sub)
+		if got, ok := Parse(sub); (ok || known == nil) && got.String() != pv {
+			t.Errorf("Parse(%q) = %q, %v; want the registry's Preferred-Value %q", sub, got, ok, pv)
+		}
+	}
+	inputs := everyCode()
+	for _, rec := range registryRecords(t) {
+		if rec["Type"] == "extlang" {
+			inputs = append(inputs, rec["Prefix"]+"-"+rec["Subtag"])
+		}
+	}
+	for _, raw := range inputs {
+		got, ok := Parse(raw)
+		own, _, _ := strings.Cut(got.String(), "-")
+		if pv, replaced := preferred[own]; ok && replaced {
+			t.Errorf("Parse(%q) = %q, a subtag the registry replaces with %q", raw, got, pv)
+		}
+	}
+}
+
+// TestParseAddsNoRegion holds Parse to the regions its input states, besides
+// the one an irregular grandfathered tag's Preferred-Value names.
+func TestParseAddsNoRegion(t *testing.T) {
+	t.Parallel()
+	for _, code := range everyCode() {
+		if got, ok := Parse(code); ok && got.Region() != "" {
+			t.Errorf("Parse(%q) = %q, with a region the input does not state", code, got)
+		}
+	}
+	// RFC 5646 §2.1's irregular list; i-default and i-enochian name no language.
+	irregular := []string{
+		"en-GB-oed", "i-ami", "i-bnn", "i-default", "i-enochian", "i-hak", "i-klingon", "i-lux", "i-mingo",
+		"i-navajo", "i-pwn", "i-tao", "i-tay", "i-tsu", "sgn-BE-FR", "sgn-BE-NL", "sgn-CH-DE",
+	}
+	preferred := map[string]string{}
+	for _, rec := range registryRecords(t) {
+		if rec["Type"] == "grandfathered" {
+			preferred[rec["Tag"]] = rec["Preferred-Value"]
+		}
+	}
+	for _, tag := range irregular {
+		got, ok := Parse(tag)
+		if refused := tag == "i-default" || tag == "i-enochian"; ok == refused {
+			t.Errorf("Parse(%q) = %q, %v; want refused %v", tag, got, ok, refused)
+			continue
+		}
+		region := ""
+		for _, s := range strings.Split(preferred[tag], "-")[1:] {
+			if len(s) == 2 {
+				region = s
+			}
+		}
+		if got.Region() != region {
+			t.Errorf("Parse(%q) = %q, want the region %q its Preferred-Value %q names", tag, got, region, preferred[tag])
+		}
+	}
+}
+
+// TestParseReplacedLanguages pins every accessor for the inputs the registry
+// replaces and x/text does not: bh (2026-06-14) and bih give bih, dek sqm,
+// mrd mgp, nte eko, shl mrh and yol enm; mo and mol give ro (registry and
+// CLDR 49 supplementalMetadata.xml both say ro, with no region). CLDR 49
+// folds bh and bih to bho.
+func TestParseReplacedLanguages(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ raw, canon, lang, script, iso1, iso3, region string }{
+		{"bh", "bih", "bho", "Deva", "", "bih", ""},
+		{"bih", "bih", "bho", "Deva", "", "bih", ""},
+		{"BIH", "bih", "bho", "Deva", "", "bih", ""},
+		{"bih-Deva-IN", "bih-Deva-IN", "bho", "Deva", "", "bih", "IN"},
+		{"bih-Latn", "bih-Latn", "bho", "Latn", "", "bih", ""},
+		{"bh-IN", "bih-IN", "bho", "Deva", "", "bih", "IN"},
+		{"dek", "sqm", "sqm", "Latn", "", "sqm", ""},
+		{"dek-CM", "sqm-CM", "sqm", "Latn", "", "sqm", "CM"},
+		{"mrd", "mgp", "mgp", "Deva", "", "mgp", ""},
+		{"nte", "eko", "eko", "Latn", "", "eko", ""},
+		{"shl", "mrh", "mrh", "Latn", "", "mrh", ""},
+		{"yol-IE", "enm-IE", "enm", "Latn", "", "enm", "IE"},
+		{"mo", "ro", "ro", "Latn", "ro", "ron", ""},
+		{"MO", "ro", "ro", "Latn", "ro", "ron", ""},
+		{"mol", "ro", "ro", "Latn", "ro", "ron", ""},
+		{"mo-Latn", "ro-Latn", "ro", "Latn", "ro", "ron", ""},
+		{"mo-MD", "ro-MD", "ro", "Latn", "ro", "ron", "MD"},
+		{"mo-aaland", "ro-AX", "ro", "Latn", "ro", "ron", "AX"},
+		{"mo-MD-aaland", "ro-MD", "ro", "Latn", "ro", "ron", "MD"},
+	} {
+		t.Run(tc.raw, func(t *testing.T) {
+			t.Parallel()
+			got, ok := Parse(tc.raw)
+			if !ok {
+				t.Fatalf("Parse(%q) refused", tc.raw)
+			}
+			stated := map[string]string{"bih-Deva-IN": "Deva", "bih-Latn": "Latn", "mo-Latn": "Latn"}[tc.raw]
+			if got.StatedScript() != stated || got.MultiScript() {
+				t.Errorf("Parse(%q): StatedScript %q, MultiScript %v; want %q, false", tc.raw, got.StatedScript(), got.MultiScript(), stated)
+			}
+			if got.String() != tc.canon || got.Language() != tc.lang || got.Script() != tc.script || got.ISO1() != tc.iso1 || got.ISO3() != tc.iso3 || got.Region() != tc.region {
+				t.Errorf("Parse(%q) = %q: Language %q, Script %q, ISO1 %q, ISO3 %q, Region %q; want %q: %q, %q, %q, %q, %q",
+					tc.raw, got, got.Language(), got.Script(), got.ISO1(), got.ISO3(), got.Region(),
+					tc.canon, tc.lang, tc.script, tc.iso1, tc.iso3, tc.region)
+			}
+		})
+	}
+}
+
+// TestReplacedLanguagesCompareIdentical: a deprecated subtag and its
+// Preferred-Value name one tag, so a track in one matches a preference in the
+// other at TierIdentical, both ways.
+func TestReplacedLanguagesCompareIdentical(t *testing.T) {
+	t.Parallel()
+	for _, pair := range [][2]string{
+		{"bh", "bih"}, {"mo", "ro"}, {"mol", "ro"}, {"dek", "sqm"}, {"mrd", "mgp"}, {"nte", "eko"}, {"shl", "mrh"}, {"yol", "enm"},
+	} {
+		a, b := MustParse(pair[0]), MustParse(pair[1])
+		if got := Prefer(a).Compare(b); got != TierIdentical {
+			t.Errorf("Prefer(%s).Compare(%s) = %v, want TierIdentical", pair[0], pair[1], got)
+		}
+		if got := Prefer(b).Compare(a); got != TierIdentical {
+			t.Errorf("Prefer(%s).Compare(%s) = %v, want TierIdentical", pair[1], pair[0], got)
 		}
 	}
 }

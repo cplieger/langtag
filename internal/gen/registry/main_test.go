@@ -73,6 +73,7 @@ const langAliasRows = `<languageAlias type="zho" replacement="zh" reason="overlo
 <languageAlias type="cmn" replacement="zh" reason="macrolanguage"/>
 <languageAlias type="fre" replacement="fr" reason="bibliographic"/>
 <languageAlias type="tl" replacement="fil" reason="legacy"/>
+<languageAlias type="bih" replacement="bho" reason="overlong"/>
 <languageAlias type="nb" replacement="no" reason="macrolanguage"/>
 <languageAlias type="cel_gaulish" replacement="xtg" reason="legacy"/>
 <languageAlias type="zh_min" replacement="nan_x_zh_min" reason="legacy"/>
@@ -171,6 +172,17 @@ func TestBuildTables(t *testing.T) {
 	}
 }
 
+func TestBuildPreferredLanguages(t *testing.T) {
+	t.Parallel()
+	got, err := build(registryFixture("Type: language\nSubtag: iw\nDeprecated: 1989-01-01\nPreferred-Value: he\n%%\nType: language\nSubtag: bh\nDeprecated: 2026-06-14\nPreferred-Value: bih\n%%\n"), []byte(metaFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"iw": "he", "bh": "bih"}; !maps.Equal(got.preferred, want) {
+		t.Errorf("preferred = %v, want %v", got.preferred, want)
+	}
+}
+
 // TestBuildRefusesScriptAliases covers the script table's own rows, which
 // TestBuildRefuses' registry cases cannot vary.
 func TestBuildRefusesScriptAliases(t *testing.T) {
@@ -196,16 +208,20 @@ func TestBuildRefuses(t *testing.T) {
 		reg     []byte
 		wantErr string
 	}{
-		"extlang with two prefixes": {registryFixture("Type: extlang\nSubtag: cmn\nPrefix: zh\nPrefix: zho\n%%\n"), `"cmn" has 2 Prefix`},
-		"extlang with no prefix":    {registryFixture("Type: extlang\nSubtag: cmn\n%%\n"), `"cmn" has 0 Prefix`},
-		"no extlang":                {[]byte("File-Date: 1\n%%\nType: language\nSubtag: en\n%%\n"), "no extlang"},
-		"an 18th irregular":         {registryFixture("Type: grandfathered\nTag: i-foo\n%%\n"), "18 irregular"},
-		"repeated tag":              {registryFixture("Type: grandfathered\nTag: I-AMI\n%%\n"), `"i-ami" repeats`},
-		"tag over 11 bytes":         {registryFixture("Type: grandfathered\nTag: i-abcdefghij\n%%\n"), "over 11 bytes"},
-		"regular with no language":  {registryFixture("Type: grandfathered\nTag: zh-abcde\n%%\n"), `"zh-abcde" has no Preferred-Value`},
-		"tail is a variant":         {registryFixture("Type: variant\nSubtag: hakka\n%%\n"), `tail "hakka"`},
-		"prefix language replaced":  {registryFixture("Type: language\nSubtag: iw\nPreferred-Value: he\n%%\nType: variant\nSubtag: abcde\nPrefix: iw\n%%\n"), `names "iw"`},
-		"sgn value not a language":  {registryFixture("Type: redundant\nTag: sgn-ZA\nPreferred-Value: sfs-ZA\n%%\n"), `"sgn-ZA" prefers`},
+		"extlang with two prefixes":            {registryFixture("Type: extlang\nSubtag: cmn\nPrefix: zh\nPrefix: zho\n%%\n"), `"cmn" has 2 Prefix`},
+		"extlang with no prefix":               {registryFixture("Type: extlang\nSubtag: cmn\n%%\n"), `"cmn" has 0 Prefix`},
+		"no extlang":                           {[]byte("File-Date: 1\n%%\nType: language\nSubtag: en\n%%\n"), "no extlang"},
+		"an 18th irregular":                    {registryFixture("Type: grandfathered\nTag: i-foo\n%%\n"), "18 irregular"},
+		"repeated tag":                         {registryFixture("Type: grandfathered\nTag: I-AMI\n%%\n"), `"i-ami" repeats`},
+		"tag over 11 bytes":                    {registryFixture("Type: grandfathered\nTag: i-abcdefghij\n%%\n"), "over 11 bytes"},
+		"regular with no language":             {registryFixture("Type: grandfathered\nTag: zh-abcde\n%%\n"), `"zh-abcde" has no Preferred-Value`},
+		"tail is a variant":                    {registryFixture("Type: variant\nSubtag: hakka\n%%\n"), `tail "hakka"`},
+		"prefix language replaced":             {registryFixture("Type: language\nSubtag: iw\nPreferred-Value: he\n%%\nType: variant\nSubtag: abcde\nPrefix: iw\n%%\n"), `names "iw"`},
+		"sgn value not a language":             {registryFixture("Type: redundant\nTag: sgn-ZA\nPreferred-Value: sfs-ZA\n%%\n"), `"sgn-ZA" prefers`},
+		"chained preferred value":              {registryFixture("Type: language\nSubtag: iw\nPreferred-Value: he\n%%\nType: language\nSubtag: he\nDeprecated: 2020-01-01\n%%\n"), `"iw" prefers "he", which the registry deprecates too`},
+		"preferred value x/text does not know": {registryFixture("Type: language\nSubtag: iw\nPreferred-Value: cls\n%%\n"), `"iw" prefers "cls", which x/text does not know`},
+		"preferred value x/text respells":      {registryFixture("Type: language\nSubtag: iw\nPreferred-Value: eng\n%%\n"), `"iw" prefers "eng", which x/text spells "en"`},
+		"prefix language x/text respells":      {registryFixture("Type: variant\nSubtag: abcde\nPrefix: bih\n%%\n"), `names "bih", which x/text spells "bh"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
