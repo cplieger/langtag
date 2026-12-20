@@ -34,6 +34,9 @@ const (
 	prefixFile = "testdata/variant-prefixes.txt"
 )
 
+// languageType is the Type of a registry language record.
+const languageType = "language"
+
 // RFC 5646 §2.1 fixes both grandfathered lists.
 const (
 	wantIrregular = 17
@@ -165,16 +168,11 @@ func build(reg, meta []byte) (*tables, error) {
 // spells as a code no row maps back to it, since Parse writes the canonical
 // subtag from this table (bh to bih).
 func preferredLanguages(recs []iana.Record) (map[string]string, error) {
-	deprecated := map[string]bool{}
-	for _, r := range recs {
-		if r.One("Type") == "language" && r.One("Deprecated") != "" {
-			deprecated[strings.ToLower(r.One("Subtag"))] = true
-		}
-	}
+	deprecated := deprecatedLanguages(recs)
 	out := map[string]string{}
 	for _, r := range recs {
 		pv := strings.ToLower(r.One("Preferred-Value"))
-		if r.One("Type") != "language" || pv == "" {
+		if r.One("Type") != languageType || pv == "" {
 			continue
 		}
 		sub := strings.ToLower(r.One("Subtag"))
@@ -192,6 +190,16 @@ func preferredLanguages(recs []iana.Record) (map[string]string, error) {
 		}
 	}
 	return out, nil
+}
+
+func deprecatedLanguages(recs []iana.Record) map[string]bool {
+	out := map[string]bool{}
+	for _, r := range recs {
+		if r.One("Type") == languageType && r.One("Deprecated") != "" {
+			out[strings.ToLower(r.One("Subtag"))] = true
+		}
+	}
+	return out
 }
 
 // extlangs maps each extlang subtag to its one Prefix.
@@ -366,7 +374,7 @@ func bareLanguageAliases(aliases []languageAlias) map[string]string {
 func replacedSubtags(recs []iana.Record) map[string]bool {
 	out := map[string]bool{}
 	for _, r := range recs {
-		if typ := r.One("Type"); (typ == "language" || typ == "region") && r.One("Preferred-Value") != "" {
+		if typ := r.One("Type"); (typ == languageType || typ == "region") && r.One("Preferred-Value") != "" {
 			out[strings.ToLower(r.One("Subtag"))] = true
 		}
 	}

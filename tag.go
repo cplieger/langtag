@@ -83,16 +83,7 @@ func parse(raw string) (Tag, refusal) {
 	// for a placeholder tag: language.Parse("und").Base() answers "en", which
 	// would silently turn an untagged track into English.
 	rawBase, aliasScript, rawRegion := t.Raw()
-	// The pinned registry decides before x/text's older alias data: a language
-	// it deprecates with a Preferred-Value is that value, and no region the
-	// input does not state is kept (x/text reads mo as ro-MD, the registry ro).
-	var lb [8]byte
-	if pref, found := preferredLanguages[string(lowerInto(&lb, k.lang))]; found {
-		rawBase = language.MustParseBase(pref)
-	}
-	if g.irregular == "" && !g.statedRegion {
-		rawRegion = language.Region{}
-	}
+	rawBase, rawRegion = g.registry(k.lang, rawBase, rawRegion)
 	// The core carries no stated script, so x/text supplies one only through
 	// a language alias (sh gives sr-Latn); a stated script wins. x/text
 	// reports an absent subtag as the zero value, whose String is a real code
@@ -129,10 +120,7 @@ func parse(raw string) (Tag, refusal) {
 	// the language only through an identity alias, already applied, and the
 	// key must survive a round trip (a fuzz run found
 	// Parse("AA-u-0A-0A-u-00-00") re-parsing to something shorter).
-	own, macroBase := multiscript.Subtags(rawBase)
-	if pref, found := preferredLanguages[own]; found {
-		own = pref // x/text spells bih as bh, which the registry deprecates for bih
-	}
+	own, macroBase := subtags(rawBase)
 	out := Tag{macroBase: macroBase}
 	out.canon, out.scriptAt, out.regionAt = canonical(own, script, region)
 	// An unstated script is read from the pinned table, never from x/text's
@@ -143,6 +131,31 @@ func parse(raw string) (Tag, refusal) {
 	}
 	out.multiScript = multiscript.Holds(hasRegionRows, own, out.macroBase)
 	return out, refusal{}
+}
+
+// registry applies the pinned registry before x/text's older alias data: a
+// language it deprecates with a Preferred-Value, lang as the input names it,
+// is that value, and no region the input does not state is kept (x/text
+// reads mo as ro-MD, the registry ro).
+func (g *tagScan) registry(lang string, base language.Base, region language.Region) (language.Base, language.Region) {
+	var lb [8]byte
+	if pref, found := preferredLanguages[string(lowerInto(&lb, lang))]; found {
+		base = language.MustParseBase(pref)
+	}
+	if g.irregular == "" && !g.statedRegion {
+		region = language.Region{}
+	}
+	return base, region
+}
+
+// subtags returns base's own subtag as the registry spells it (x/text writes
+// bih as bh, which the registry deprecates for bih) and its macrolanguage.
+func subtags(base language.Base) (own, macro string) {
+	own, macro = multiscript.Subtags(base)
+	if pref, found := preferredLanguages[own]; found {
+		own = pref
+	}
+	return own, macro
 }
 
 // maxCanonBytes bounds a canonical form, language[-Script][-Region]: a
