@@ -156,8 +156,11 @@ type tagScan struct {
 	// script bounds the stated script subtag, the zero span when the input
 	// states none: a script never starts at offset 0, where the language is.
 	script span
-	// statedRegion is whether the input itself holds the core's region,
-	// which x/text may otherwise supply (mo canonicalizes to ro-MD).
+	// lang bounds the language subtag the input names: its extlang when it
+	// has one, else its primary subtag.
+	lang span
+	// statedRegion is whether the input itself holds the core's region, the
+	// only region Parse keeps from x/text's answer.
 	statedRegion bool
 }
 
@@ -203,7 +206,7 @@ func (g *tagScan) langtag() refusal {
 		}
 		return g.refuse(reasonSubtag, 0)
 	}
-	g.i, g.coreEnd = 1, int(g.subtags[0].end)
+	g.i, g.coreEnd, g.lang = 1, int(g.subtags[0].end), g.subtags[0]
 	if r := g.extlang(); !r.ok() {
 		return r
 	}
@@ -221,7 +224,7 @@ func (g *tagScan) extlang() refusal {
 	prefix, found := extlangPrefix[string(lowerInto(&eb, g.at(g.i)))]
 	primary := lowerInto(&pb, g.at(0))
 	if found && (prefix == string(primary) || prefixSpellings[string(primary)] == prefix) {
-		g.coreEnd = int(g.subtags[g.i].end)
+		g.coreEnd, g.lang = int(g.subtags[g.i].end), g.subtags[g.i]
 		g.i++
 		return refusal{}
 	}
@@ -625,25 +628,28 @@ func matchGrandfathered(s string) grandfathered {
 }
 
 // kept is what parse keeps of one input: the core x/text canonicalizes,
-// lang[-extlang][-Region], and the script the input stated, "" when it
-// states none.
+// lang[-extlang][-Region], the script the input stated, "" when it states
+// none, and the language the input names as written, "" for an irregular
+// tag, which x/text answers whole.
 //
 // The stated script stays out of the core because x/text's compact core
 // packs a script id into eight bits (GetCompactCore,
 // internal/language/compact.go), so a script id above 255 loses its top bit
 // into the language field: language.Parse("emi-Zmth") answers "en".
-type kept struct{ core, script string }
+type kept struct{ core, script, lang string }
 
 // xtextCore returns what x/text canonicalizes: head, then the kept core
 // from raw[from:], with the stated script and its separator left out.
 func (g *tagScan) xtextCore(head string, from int) kept {
-	if g.script.end == 0 {
-		return kept{core: head + g.raw[from:g.coreEnd]}
+	k := kept{core: head + g.raw[from:g.coreEnd], lang: head}
+	if head == "" {
+		k.lang = g.raw[g.lang.at:g.lang.end]
 	}
-	return kept{
-		core:   head + g.raw[from:int(g.script.at)-1] + g.raw[int(g.script.end):g.coreEnd],
-		script: g.raw[g.script.at:g.script.end],
+	if g.script.end != 0 {
+		k.core = head + g.raw[from:int(g.script.at)-1] + g.raw[int(g.script.end):g.coreEnd]
+		k.script = g.raw[g.script.at:g.script.end]
 	}
+	return k
 }
 
 // pretokenize runs the byte scan, the grandfathered match and the grammar
@@ -664,7 +670,7 @@ func pretokenize(g *tagScan, raw string, lo, hi int) (kept, refusal) {
 		g.irregular = s
 		return kept{core: s}, refusal{}
 	case regularWhole:
-		return kept{core: m.language}, refusal{}
+		return kept{core: m.language, lang: m.language}, refusal{}
 	default:
 		if r := g.split(raw, lo, hi); !r.ok() {
 			return kept{}, r
@@ -682,7 +688,7 @@ func pretokenize(g *tagScan, raw string, lo, hi int) (kept, refusal) {
 		if r := g.fromVariants(); !r.ok() {
 			return kept{}, r
 		}
-		return kept{core: m.language}, refusal{}
+		return kept{core: m.language, lang: m.language}, refusal{}
 	default:
 		if r := g.langtag(); !r.ok() {
 			return kept{}, r
@@ -855,8 +861,8 @@ func (g *tagScan) identity(base language.Base, name, script string, region langu
 
 // variantIdentity checks the variants' prefixes and applies their aliases.
 // A region the input states wins over a region alias, which then only drops
-// its variant; one x/text supplies (mo to ro-MD) does not. A sign-language
-// region is read as its language first, so sgn-US-blasl meets blasl's ase.
+// its variant. A sign-language region is read as its language first, so
+// sgn-US-blasl meets blasl's ase.
 func (g *tagScan) variantIdentity(base language.Base, name, script string, region language.Region) (language.Base, language.Region, refusal) {
 	var regionS string
 	if region != (language.Region{}) {

@@ -4,6 +4,29 @@ Each section names one change, newest first: a removed API or a class of input w
 
 To list the steps between the version you pin and the one you are moving to, run `git diff <old tag>..<new tag> -- docs/migrating.md`.
 
+## `Parse` follows the registry's Preferred-Value and adds no region
+
+`Parse` answers the IANA registry's Preferred-Value for a language subtag the registry deprecates, and keeps no region the input does not state. These inputs change, with any stated script or region kept:
+
+| Input | Before | After |
+| --- | --- | --- |
+| `bh`, `bih` | `bh`, `ISO1` `bh` | `bih`, `ISO1` empty; `Language` stays `bho` |
+| `dek` | `dek`, `Script` `Zzzz` | `sqm`, `Script` `Latn` |
+| `mrd` | `mrd`, `Script` `Zzzz` | `mgp`, `Script` `Deva` |
+| `nte` | `nte`, `Script` `Zzzz` | `eko`, `Script` `Latn` |
+| `shl` | `shl`, `Script` `Zzzz` | `mrh`, `Script` `Latn` |
+| `yol` | `yol`, `Script` `Zzzz`, no English name | `enm`, `Script` `Latn`, "Middle English" |
+| `mo`, `mol` | `ro-MD`, `Region` `MD`, "Romanian (Moldova)" | `ro`, no region, "Romanian" |
+
+`Tag.Language` changes for `dek`, `mrd`, `nte`, `shl` and `yol` to the new subtag, and stays `ro` for `mo`. `Compare` follows: `dek` and `sqm` were `TierNone` and are now `TierIdentical`, and `mo` and `ro` were `TierSameLanguage` and are now `TierIdentical`. `names.FromName("Bihari languages")` gives `bih`. No API changes.
+
+### What to do
+
+- A store keyed on `Tag.String()` that refuses a key that is not canonical: a key holding `bh`, `dek`, `mrd`, `nte`, `shl` or `yol` no longer parses to itself. Re-derive those keys from their source, or reset the stored data under your format version.
+- Configuration that names one of those six codes: write the new spelling.
+- A preference map keyed on `Tag.Language()`: an entry under `dek`, `mrd`, `nte`, `shl` or `yol` is not found under the new key. Relearn it, or move it to the new key.
+- A key under `ro-MD` still parses, but a source that sends `mo` now reads `ro`.
+
 ## `Fallback.Both` is removed
 
 An entry's `Kind` alone decides its direction: an `Intelligible` entry applies both ways and a `SharedLiteracy` entry one way.

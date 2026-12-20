@@ -92,7 +92,6 @@ var languages = [...]entry{
 	{"bg", "Bulgarian"},
 	{"bgc", "Haryanvi"},
 	{"bgn", "Western Balochi"},
-	{"bh", "Bihari languages"},
 	{"bho", "Bhojpuri"},
 	{"bi", "Bislama"},
 	{"bih", "Bihari languages"},

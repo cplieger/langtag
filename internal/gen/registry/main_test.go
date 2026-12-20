@@ -171,6 +171,17 @@ func TestBuildTables(t *testing.T) {
 	}
 }
 
+func TestBuildPreferredLanguages(t *testing.T) {
+	t.Parallel()
+	got, err := build(registryFixture("Type: language\nSubtag: iw\nDeprecated: 1989-01-01\nPreferred-Value: he\n%%\nType: language\nSubtag: bh\nDeprecated: 2026-06-14\nPreferred-Value: bih\n%%\n"), []byte(metaFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"iw": "he", "bh": "bih"}; !maps.Equal(got.preferred, want) {
+		t.Errorf("preferred = %v, want %v", got.preferred, want)
+	}
+}
+
 // TestBuildRefusesScriptAliases covers the script table's own rows, which
 // TestBuildRefuses' registry cases cannot vary.
 func TestBuildRefusesScriptAliases(t *testing.T) {
@@ -206,6 +217,10 @@ func TestBuildRefuses(t *testing.T) {
 		"tail is a variant":         {registryFixture("Type: variant\nSubtag: hakka\n%%\n"), `tail "hakka"`},
 		"prefix language replaced":  {registryFixture("Type: language\nSubtag: iw\nPreferred-Value: he\n%%\nType: variant\nSubtag: abcde\nPrefix: iw\n%%\n"), `names "iw"`},
 		"sgn value not a language":  {registryFixture("Type: redundant\nTag: sgn-ZA\nPreferred-Value: sfs-ZA\n%%\n"), `"sgn-ZA" prefers`},
+		"chained preferred value": {registryFixture("Type: language\nSubtag: iw\nPreferred-Value: he\n%%\nType: language\nSubtag: he\nDeprecated: 2020-01-01\n%%\n"),
+			`"iw" prefers "he", which the registry deprecates too`},
+		"preferred value x/text does not know": {registryFixture("Type: language\nSubtag: iw\nPreferred-Value: cls\n%%\n"), `"iw" prefers "cls", which x/text does not know`},
+		"prefix language x/text respells":      {registryFixture("Type: variant\nSubtag: abcde\nPrefix: bih\n%%\n"), `names "bih", which x/text spells "bh"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

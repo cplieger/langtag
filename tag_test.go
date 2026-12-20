@@ -650,8 +650,6 @@ func TestISO1MatchesISO6392(t *testing.T) {
 		}
 	}
 	refused := []string{"mis", "mul", "qaa-qtz", "und", "zxx"}
-	// Parse reads bih as bh, a subtag the file no longer lists.
-	unlisted := map[string]string{"bh": "bh"}
 	for _, row := range rows {
 		for _, raw := range row[:3] {
 			if raw == "" {
@@ -667,10 +665,8 @@ func TestISO1MatchesISO6392(t *testing.T) {
 			own, _, _ := strings.Cut(tag.String(), "-")
 			want, listed := alpha2[own]
 			if !listed {
-				if want, listed = unlisted[own]; !listed {
-					t.Errorf("Parse(%q) = %q, a subtag the file does not list", raw, tag)
-					continue
-				}
+				t.Errorf("Parse(%q) = %q, a subtag the file does not list", raw, tag)
+				continue
 			}
 			if got := tag.ISO1(); got != want {
 				t.Errorf("Parse(%q).ISO1() = %q, want %q from the file (%s)", raw, got, want, row[3])

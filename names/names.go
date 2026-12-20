@@ -2,8 +2,8 @@
 // CLDR en's locale display pattern composes one: "Serbian (Latin)",
 // "Chinese (Traditional, Hong Kong SAR China)", and [FromName] reads a
 // listed language name back to its tag. The table is generated from pinned
-// CLDR and ISO 639-2 files and checked in, so importing the package does no
-// work at init.
+// CLDR, ISO 639-2 and IANA registry files and checked in, so importing the
+// package does no work at init.
 package names
 
 //go:generate go -C ../internal/gen run ./names
@@ -23,9 +23,8 @@ type entry struct{ code, name string }
 // "Language (Script, Region)", from the stated subtags only, so a bare "zh"
 // is "Chinese". The language name is CLDR en's entry for the language subtag
 // alone, never a combined one ("Brazilian Portuguese"), else the ISO 639-2
-// English name, else the name of a code Parse canonicalizes to the subtag
-// ("bh" from ISO's "bih"); ok is false when none names the subtag or t is
-// zero. A script or region CLDR en does not name is written as its code.
+// English name, else the name of a code Parse canonicalizes to the subtag;
+// ok is false when none names the subtag or t is zero. A script or region CLDR en does not name is written as its code.
 func English(t langtag.Tag) (name string, ok bool) {
 	if t.IsZero() {
 		return "", false
@@ -84,10 +83,7 @@ const asciiSpace = " \t\n\v\f\r"
 // and ASCII whitespace around it; where several codes share the name, the
 // two-letter one wins. ok is false for any other input, such as a composed
 // name ("Serbian (Latin)"), a code ("fr") or input over 255 bytes, and for a
-// name whose code Parse refuses ("Unknown language" is und). A name can spell
-// another language's code: "ga" gives gaa, the language named Ga, while Parse
-// reads ga as Irish, so a caller taking a name or a code picks which it tries
-// first.
+// name whose code Parse refuses ("Unknown language" is und).
 func FromName(name string) (langtag.Tag, bool) {
 	if len(name) > maxInputBytes {
 		return langtag.Tag{}, false

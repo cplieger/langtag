@@ -26,6 +26,7 @@ import (
 	"github.com/cplieger/langtag/v3/internal/gen/iana"
 	"github.com/cplieger/langtag/v3/internal/gen/publish"
 	"github.com/cplieger/langtag/v3/internal/gen/source"
+	"golang.org/x/text/language"
 )
 
 const (
@@ -115,6 +116,7 @@ type tables struct {
 	aliases     map[string]string
 	regions     map[string]string
 	scripts     map[string]string
+	preferred   map[string]string
 	fileDate    string
 	irregular   []string
 	regular     []regularRow
@@ -152,7 +154,39 @@ func build(reg, meta []byte) (*tables, error) {
 	if t.scripts, err = scriptAliases(md.Scripts); err != nil {
 		return nil, err
 	}
+	if t.preferred, err = preferredLanguages(recs); err != nil {
+		return nil, err
+	}
 	return t, nil
+}
+
+// preferredLanguages maps every language subtag the registry deprecates with
+// a Preferred-Value to that value. It refuses a value the registry deprecates
+// too, which RFC 5646 §3.1.7 never chains, and one x/text does not know, which
+// Parse could not answer.
+func preferredLanguages(recs []iana.Record) (map[string]string, error) {
+	deprecated := map[string]bool{}
+	for _, r := range recs {
+		if r.One("Type") == "language" && r.One("Deprecated") != "" {
+			deprecated[strings.ToLower(r.One("Subtag"))] = true
+		}
+	}
+	out := map[string]string{}
+	for _, r := range recs {
+		pv := strings.ToLower(r.One("Preferred-Value"))
+		if r.One("Type") != "language" || pv == "" {
+			continue
+		}
+		sub := strings.ToLower(r.One("Subtag"))
+		if deprecated[pv] {
+			return nil, fmt.Errorf("language %q prefers %q, which the registry deprecates too", sub, pv)
+		}
+		if _, err := language.ParseBase(pv); err != nil {
+			return nil, fmt.Errorf("language %q prefers %q, which x/text does not know", sub, pv)
+		}
+		out[sub] = pv
+	}
+	return out, nil
 }
 
 // extlangs maps each extlang subtag to its one Prefix.
@@ -338,7 +372,9 @@ func replacedSubtags(recs []iana.Record) map[string]bool {
 // a leading language-extlang pair collapses to the extlang (RFC 5646 §4.5),
 // the language takes its CLDR bare-language alias, and each subtag takes
 // its canonical case. It refuses a language or region the registry
-// deprecates in favour of another, which x/text would rewrite.
+// deprecates in favour of another, which x/text would rewrite, and a
+// language x/text spells as another code (bih as bh), which the prefix check
+// would never meet.
 func canonicalPrefix(p string, extlang, langAlias map[string]string, preferred map[string]bool) (string, error) {
 	subs := strings.Split(p, "-")
 	for i, s := range subs {
@@ -351,6 +387,9 @@ func canonicalPrefix(p string, extlang, langAlias map[string]string, preferred m
 	}
 	if r, ok := langAlias[subs[0]]; ok {
 		subs[0] = r
+	}
+	if b, err := language.ParseBase(subs[0]); err == nil && b.String() != subs[0] {
+		return "", fmt.Errorf("prefix %q names %q, which x/text spells %q", p, subs[0], b)
 	}
 	for i, s := range subs[1:] {
 		switch {
@@ -548,6 +587,8 @@ func render(t *tables, reg, meta []byte, p cldr.Pin) ([]byte, error) {
 	writeStringMap(&b, "variantRegions", t.regions)
 	b.WriteString("// scriptAliases maps a script to the script CLDR's deprecated alias for it\n// names.\n")
 	writeStringMap(&b, "scriptAliases", t.scripts)
+	b.WriteString("// preferredLanguages maps each language subtag the registry deprecates\n// with a Preferred-Value to that value.\n")
+	writeStringMap(&b, "preferredLanguages", t.preferred)
 	return format.Source(b.Bytes())
 }
 
