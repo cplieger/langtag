@@ -160,10 +160,10 @@ func build(reg, meta []byte) (*tables, error) {
 	return t, nil
 }
 
-// preferredLanguages maps every language subtag the registry deprecates with
-// a Preferred-Value to that value. It refuses a value the registry deprecates
-// too, which RFC 5646 §3.1.7 never chains, and one x/text does not know, which
-// Parse could not answer.
+// preferredLanguages refuses a Preferred-Value the registry deprecates too,
+// which RFC 5646 §3.1.7 never chains, one x/text does not know, and one x/text
+// spells as a code no row maps back to it, since Parse writes the canonical
+// subtag from this table (bh to bih).
 func preferredLanguages(recs []iana.Record) (map[string]string, error) {
 	deprecated := map[string]bool{}
 	for _, r := range recs {
@@ -185,6 +185,11 @@ func preferredLanguages(recs []iana.Record) (map[string]string, error) {
 			return nil, fmt.Errorf("language %q prefers %q, which x/text does not know", sub, pv)
 		}
 		out[sub] = pv
+	}
+	for sub, pv := range out {
+		if b, _ := language.ParseBase(pv); b.String() != pv && out[b.String()] != pv {
+			return nil, fmt.Errorf("language %q prefers %q, which x/text spells %q", sub, pv, b)
+		}
 	}
 	return out, nil
 }
@@ -385,11 +390,14 @@ func canonicalPrefix(p string, extlang, langAlias map[string]string, preferred m
 	if len(subs) > 1 && extlang[subs[1]] == subs[0] {
 		subs = subs[1:]
 	}
+	named := subs[0]
 	if r, ok := langAlias[subs[0]]; ok {
 		subs[0] = r
 	}
-	if b, err := language.ParseBase(subs[0]); err == nil && b.String() != subs[0] {
-		return "", fmt.Errorf("prefix %q names %q, which x/text spells %q", p, subs[0], b)
+	if t, err := language.Parse(named); err == nil {
+		if b, _, _ := t.Raw(); b.String() != subs[0] {
+			return "", fmt.Errorf("prefix %q names %q, which x/text spells %q", p, named, b)
+		}
 	}
 	for i, s := range subs[1:] {
 		switch {

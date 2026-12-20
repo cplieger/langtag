@@ -22,10 +22,11 @@ To list the steps between the version you pin and the one you are moving to, run
 
 ### What to do
 
-- A store keyed on `Tag.String()` that refuses a key that is not canonical: a key holding `bh`, `dek`, `mrd`, `nte`, `shl` or `yol` no longer parses to itself. Re-derive those keys from their source, or reset the stored data under your format version.
-- Configuration that names one of those six codes: write the new spelling.
-- A preference map keyed on `Tag.Language()`: an entry under `dek`, `mrd`, `nte`, `shl` or `yol` is not found under the new key. Relearn it, or move it to the new key.
-- A key under `ro-MD` still parses, but a source that sends `mo` now reads `ro`.
+- A store keyed on `Tag.String()` that refuses a key that is not canonical: a key holding `bh`, `dek`, `mrd`, `nte`, `shl` or `yol`, alone or with a script or region, no longer parses to itself. Raise the store's format version in the same change as the langtag bump, so it resets the keyed data on first open instead of reading those keys as corrupt. Keep a copy of the old file if your store does not make one.
+- Do not rewrite such keys in place: a `dek` key and an `sqm` key would collide.
+- Configuration or input that names one of those six codes, alone or with a script or region: write the new spelling, such as `sqm-CM` for `dek-CM`.
+- A preference map keyed on `Tag.Language()`: an entry under `dek`, `mrd`, `nte`, `shl` or `yol` is no longer that language's key. A lookup that also tries the code as the source sent it still finds the entry for that spelling, and another spelling misses it until the preference is learned again. When both keys hold an entry, keep the one under the new key.
+- A key under `ro-MD` still parses to itself. A source that sends `mo` or `mol` now reads `ro`.
 
 ## `Fallback.Both` is removed
 

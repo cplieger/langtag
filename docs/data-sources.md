@@ -35,7 +35,7 @@ Every group row counts, including the grouping rows (`419`, `EU`, `UN`) and the 
 
 ## Language Subtag Registry
 
-`registrytable.go` holds what `Parse` checks before and after `x/text`, as [Parsing language tags](parsing.md#grammar) describes. From the registry it takes each extlang's Prefix, the 17 irregular and 9 regular grandfathered tags, each registered variant's Prefixes, the Preferred-Value of the 19 redundant `sgn-XX` tags and the Preferred-Value of each language subtag it deprecates, such as `bih` for `bh`. From `supplementalMetadata.xml` it takes the ISO 639-2 spellings that fold onto an extlang Prefix, such as `zho` onto `zh`.
+`registrytable.go` holds what `Parse` checks before and after `x/text`, as [Parsing language tags](parsing.md#grammar) describes. From the registry it takes each extlang's Prefix, the 17 irregular and 9 regular grandfathered tags and each registered variant's Prefixes. It also takes the Preferred-Value of the 19 redundant `sgn-XX` tags and of each language subtag the registry deprecates, such as `bih` for `bh`. From `supplementalMetadata.xml` it takes the ISO 639-2 spellings that fold onto an extlang Prefix, such as `zho` onto `zh`.
 
 It takes the languages of `zh-min` and `cel-gaulish` from there too, since the registry leaves both without a Preferred-Value. It also takes the variant aliases that change the language, such as `hy_arevmda` to `hyw`, and the `aaland` region alias. The last is the one script alias, `Qaai` to `Zinh`, which `Parse` applies to a stated script itself. The table's header names both sources, the registry's File-Date and the SHA-256 of each file.
 

@@ -396,7 +396,7 @@ func FuzzParse(f *testing.F) {
 
 // parseCorpus adds to parseSeeds the stated-subtag shapes Parse canonicalizes:
 // script only, region only, both, numeric regions and legacy forms that
-// gain a script (sh) or a region (mo).
+// gain a script (sh) or change language (mo).
 var parseCorpus = []string{
 	"zh", "zh-Hans", "zh-Hant", "zh-TW", "zh-Hant-TW", "zh-419", "cmn-MY",
 	"sr", "sr-Cyrl", "sr-ME", "sh", "mo", "ku-IQ", "ku-Latn-IQ", "kmr",

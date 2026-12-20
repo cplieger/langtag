@@ -1050,7 +1050,6 @@ func registryPreferred(t *testing.T) map[string]string {
 	return out
 }
 
-// everyCode is every two- and three-letter lowercase code.
 func everyCode() []string {
 	var out []string
 	for a := byte('a'); a <= 'z'; a++ {
@@ -1085,8 +1084,9 @@ func TestParseAnswersThePreferredValue(t *testing.T) {
 	t.Parallel()
 	preferred := registryPreferred(t)
 	for sub, pv := range preferred {
-		if got, ok := Parse(sub); ok && got.String() != pv {
-			t.Errorf("Parse(%q) = %q, want the registry's Preferred-Value %q", sub, got, pv)
+		_, known := language.ParseBase(sub)
+		if got, ok := Parse(sub); (ok || known == nil) && got.String() != pv {
+			t.Errorf("Parse(%q) = %q, %v; want the registry's Preferred-Value %q", sub, got, ok, pv)
 		}
 	}
 	inputs := everyCode()
@@ -1113,22 +1113,31 @@ func TestParseAddsNoRegion(t *testing.T) {
 			t.Errorf("Parse(%q) = %q, with a region the input does not state", code, got)
 		}
 	}
+	// RFC 5646 §2.1's irregular list; i-default and i-enochian name no language.
+	irregular := []string{
+		"en-GB-oed", "i-ami", "i-bnn", "i-default", "i-enochian", "i-hak", "i-klingon", "i-lux", "i-mingo",
+		"i-navajo", "i-pwn", "i-tao", "i-tay", "i-tsu", "sgn-BE-FR", "sgn-BE-NL", "sgn-CH-DE",
+	}
+	preferred := map[string]string{}
 	for _, rec := range registryRecords(t) {
-		if _, irregular := irregularTags[strings.ToLower(rec["Tag"])]; rec["Type"] != "grandfathered" || !irregular {
-			continue
+		if rec["Type"] == "grandfathered" {
+			preferred[rec["Tag"]] = rec["Preferred-Value"]
 		}
-		got, ok := Parse(rec["Tag"])
-		if !ok {
+	}
+	for _, tag := range irregular {
+		got, ok := Parse(tag)
+		if refused := tag == "i-default" || tag == "i-enochian"; ok == refused {
+			t.Errorf("Parse(%q) = %q, %v; want refused %v", tag, got, ok, refused)
 			continue
 		}
 		region := ""
-		for _, s := range strings.Split(rec["Preferred-Value"], "-")[1:] {
+		for _, s := range strings.Split(preferred[tag], "-")[1:] {
 			if len(s) == 2 {
 				region = s
 			}
 		}
 		if got.Region() != region {
-			t.Errorf("Parse(%q) = %q, want the region %q its Preferred-Value %q names", rec["Tag"], got, region, rec["Preferred-Value"])
+			t.Errorf("Parse(%q) = %q, want the region %q its Preferred-Value %q names", tag, got, region, preferred[tag])
 		}
 	}
 }
@@ -1145,6 +1154,7 @@ func TestParseReplacedLanguages(t *testing.T) {
 		{"bih", "bih", "bho", "Deva", "", "bih", ""},
 		{"BIH", "bih", "bho", "Deva", "", "bih", ""},
 		{"bih-Deva-IN", "bih-Deva-IN", "bho", "Deva", "", "bih", "IN"},
+		{"bih-Latn", "bih-Latn", "bho", "Latn", "", "bih", ""},
 		{"bh-IN", "bih-IN", "bho", "Deva", "", "bih", "IN"},
 		{"dek", "sqm", "sqm", "Latn", "", "sqm", ""},
 		{"dek-CM", "sqm-CM", "sqm", "Latn", "", "sqm", "CM"},
@@ -1166,11 +1176,33 @@ func TestParseReplacedLanguages(t *testing.T) {
 			if !ok {
 				t.Fatalf("Parse(%q) refused", tc.raw)
 			}
+			stated := map[string]string{"bih-Deva-IN": "Deva", "bih-Latn": "Latn", "mo-Latn": "Latn"}[tc.raw]
+			if got.StatedScript() != stated || got.MultiScript() {
+				t.Errorf("Parse(%q): StatedScript %q, MultiScript %v; want %q, false", tc.raw, got.StatedScript(), got.MultiScript(), stated)
+			}
 			if got.String() != tc.canon || got.Language() != tc.lang || got.Script() != tc.script || got.ISO1() != tc.iso1 || got.ISO3() != tc.iso3 || got.Region() != tc.region {
 				t.Errorf("Parse(%q) = %q: Language %q, Script %q, ISO1 %q, ISO3 %q, Region %q; want %q: %q, %q, %q, %q, %q",
 					tc.raw, got, got.Language(), got.Script(), got.ISO1(), got.ISO3(), got.Region(),
 					tc.canon, tc.lang, tc.script, tc.iso1, tc.iso3, tc.region)
 			}
 		})
+	}
+}
+
+// TestReplacedLanguagesCompareIdentical: a deprecated subtag and its
+// Preferred-Value name one tag, so a track in one matches a preference in the
+// other at TierIdentical, both ways.
+func TestReplacedLanguagesCompareIdentical(t *testing.T) {
+	t.Parallel()
+	for _, pair := range [][2]string{
+		{"bh", "bih"}, {"mo", "ro"}, {"mol", "ro"}, {"dek", "sqm"}, {"mrd", "mgp"}, {"nte", "eko"}, {"shl", "mrh"}, {"yol", "enm"},
+	} {
+		a, b := MustParse(pair[0]), MustParse(pair[1])
+		if got := Prefer(a).Compare(b); got != TierIdentical {
+			t.Errorf("Prefer(%s).Compare(%s) = %v, want TierIdentical", pair[0], pair[1], got)
+		}
+		if got := Prefer(b).Compare(a); got != TierIdentical {
+			t.Errorf("Prefer(%s).Compare(%s) = %v, want TierIdentical", pair[1], pair[0], got)
+		}
 	}
 }

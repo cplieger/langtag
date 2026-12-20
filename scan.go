@@ -627,15 +627,12 @@ func matchGrandfathered(s string) grandfathered {
 	return grandfathered{}
 }
 
-// kept is what parse keeps of one input: the core x/text canonicalizes,
-// lang[-extlang][-Region], the script the input stated, "" when it states
-// none, and the language the input names as written, "" for an irregular
-// tag, which x/text answers whole.
-//
-// The stated script stays out of the core because x/text's compact core
-// packs a script id into eight bits (GetCompactCore,
-// internal/language/compact.go), so a script id above 255 loses its top bit
-// into the language field: language.Parse("emi-Zmth") answers "en".
+// kept is what parse keeps of one input: the core x/text canonicalizes, the
+// stated script, and the language the input names ("" for an irregular tag).
+// The script stays out of the core because x/text's compact core packs a
+// script id into eight bits (GetCompactCore, internal/language/compact.go),
+// so a script id above 255 loses its top bit into the language field:
+// language.Parse("emi-Zmth") answers "en".
 type kept struct{ core, script, lang string }
 
 // xtextCore returns what x/text canonicalizes: head, then the kept core

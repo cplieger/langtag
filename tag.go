@@ -151,8 +151,8 @@ func parse(raw string) (Tag, refusal) {
 const maxCanonBytes = 8 + 1 + 4 + 1 + 3
 
 // canonical returns the canonical BCP 47 form of a language, script and
-// region, each as x/text spells it and the last two empty when absent, with
-// the offsets of the script and the region in it, 0 for an absent one.
+// region, the last two as x/text spells them and empty when absent, with the
+// offsets of the script and the region in it, 0 for an absent one.
 //
 // It replaces language.Compose: a composed tag reaches x/text's compact
 // core, which packs a script id above 255 into eight bits, so composing

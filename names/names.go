@@ -18,13 +18,14 @@ import (
 // entry is one table row: a subtag and its English name.
 type entry struct{ code, name string }
 
-// English composes t's name with CLDR en's locale display pattern:
-// "Language", "Language (Script)", "Language (Region)" or
-// "Language (Script, Region)", from the stated subtags only, so a bare "zh"
-// is "Chinese". The language name is CLDR en's entry for the language subtag
-// alone, never a combined one ("Brazilian Portuguese"), else the ISO 639-2
-// English name, else the name of a code Parse canonicalizes to the subtag;
-// ok is false when none names the subtag or t is zero. A script or region CLDR en does not name is written as its code.
+// English composes t's name with CLDR en's locale display pattern, from the
+// stated subtags only: "Language", "Language (Script)", "Language (Region)"
+// or "Language (Script, Region)", so a bare "zh" is "Chinese". The language
+// name is CLDR en's entry for the subtag alone, never a combined one, else
+// the ISO 639-2 English name, else a sign language's registry Description,
+// else the name of a code Parse canonicalizes to the subtag; ok is false when
+// none names it or t is zero. A script or region CLDR en does not name is
+// written as its code.
 func English(t langtag.Tag) (name string, ok bool) {
 	if t.IsZero() {
 		return "", false

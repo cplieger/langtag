@@ -73,6 +73,7 @@ const langAliasRows = `<languageAlias type="zho" replacement="zh" reason="overlo
 <languageAlias type="cmn" replacement="zh" reason="macrolanguage"/>
 <languageAlias type="fre" replacement="fr" reason="bibliographic"/>
 <languageAlias type="tl" replacement="fil" reason="legacy"/>
+<languageAlias type="bih" replacement="bho" reason="overlong"/>
 <languageAlias type="nb" replacement="no" reason="macrolanguage"/>
 <languageAlias type="cel_gaulish" replacement="xtg" reason="legacy"/>
 <languageAlias type="zh_min" replacement="nan_x_zh_min" reason="legacy"/>
@@ -220,6 +221,7 @@ func TestBuildRefuses(t *testing.T) {
 		"chained preferred value": {registryFixture("Type: language\nSubtag: iw\nPreferred-Value: he\n%%\nType: language\nSubtag: he\nDeprecated: 2020-01-01\n%%\n"),
 			`"iw" prefers "he", which the registry deprecates too`},
 		"preferred value x/text does not know": {registryFixture("Type: language\nSubtag: iw\nPreferred-Value: cls\n%%\n"), `"iw" prefers "cls", which x/text does not know`},
+		"preferred value x/text respells":      {registryFixture("Type: language\nSubtag: iw\nPreferred-Value: eng\n%%\n"), `"iw" prefers "eng", which x/text spells "en"`},
 		"prefix language x/text respells":      {registryFixture("Type: variant\nSubtag: abcde\nPrefix: bih\n%%\n"), `names "bih", which x/text spells "bh"`},
 	} {
 		t.Run(name, func(t *testing.T) {
