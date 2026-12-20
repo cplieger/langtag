@@ -1,10 +1,12 @@
 package langtag_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/cplieger/langtag/v3"
+	"github.com/cplieger/langtag/v3/internal/cldr"
 	"golang.org/x/text/language"
 )
 
@@ -604,5 +606,57 @@ func TestISO3MatchesXText(t *testing.T) {
 	}
 	if checked < 7000 {
 		t.Errorf("checked %d subtags, want every ISO 639 code Parse accepts (over 7,000)", checked)
+	}
+}
+
+func TestISO1(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"fr-CA": "fr", "pt-BR": "pt", "zh-Hant-HK": "zh", "sr-Latn": "sr",
+		"nob": "nb", "no": "no", "iw": "he", "es-419": "es",
+		"cmn": "", "yue": "", "fil": "", "cnr": "",
+		"qaa": "", "": "",
+	}
+	for raw, want := range cases {
+		tag, _ := langtag.Parse(raw)
+		if got := tag.ISO1(); got != want {
+			t.Errorf("Parse(%q).ISO1() = %q, want %q", raw, got, want)
+		}
+	}
+}
+
+// TestISO1MatchesISO6392 holds ISO1 to the alpha-2 column of the pinned ISO
+// 639-2 file: each code of a row whose language Parse keeps gives the row's
+// two-letter code, or "" for a row with none. A row Parse reads as another
+// subtag (tl and tgl as fil) is that subtag's tag, which the row cannot judge.
+func TestISO1MatchesISO6392(t *testing.T) {
+	t.Parallel()
+	b, err := cldr.ReadCopy(".", cldr.ISO6392)
+	if err != nil {
+		t.Fatal(err)
+	}
+	twoLetter := 0
+	for line := range strings.Lines(strings.TrimPrefix(string(b), "\ufeff")) {
+		row := strings.Split(strings.TrimRight(line, "\r\n"), "|")
+		if len(row) != 5 {
+			t.Fatalf("ISO 639-2 row %q has %d fields, want 5", line, len(row))
+		}
+		codes := slices.DeleteFunc(slices.Clone(row[:3]), func(c string) bool { return c == "" })
+		for _, raw := range codes {
+			tag, ok := langtag.Parse(raw)
+			own, _, _ := strings.Cut(tag.String(), "-")
+			if !ok || !slices.Contains(codes, own) {
+				continue
+			}
+			if got := tag.ISO1(); got != row[2] {
+				t.Errorf("Parse(%q).ISO1() = %q, want the ISO 639-2 file's %q (%s)", raw, got, row[2], row[3])
+			}
+			if row[2] != "" {
+				twoLetter++
+			}
+		}
+	}
+	if twoLetter < 350 {
+		t.Errorf("checked %d codes of rows with a two-letter code, want every code of the file's 183 such rows (over 350)", twoLetter)
 	}
 }

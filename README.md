@@ -70,10 +70,10 @@ The [package examples](https://pkg.go.dev/github.com/cplieger/langtag/v3#pkg-exa
 
 ## API
 
-- `Parse`, `MustParse` and `Valid` read a raw identifier and reject placeholders such as `und` and `mul`, as [Parsing language tags](docs/parsing.md) describes. A `Tag` reports `String`, `Language`, `Script`, `StatedScript`, `Region`, `MultiScript` and `IsZero`, and `CoversScript` and `CoversRegion` report whether another tag gives it the script and region it asks for.
+- `Parse`, `MustParse` and `Valid` read a raw identifier and reject placeholders such as `und` and `mul`, as [Parsing language tags](docs/parsing.md) describes. A `Tag` reports `String`, `Language`, `Script`, `StatedScript`, `Region`, `MultiScript`, `ISO3`, `ISO1` and `IsZero`, and `CoversScript` and `CoversRegion` report whether another tag gives it the script and region it asks for.
 - `Prefer` binds the wanted language to the built-in table, and `Comparer.Prefer` binds it to a custom one. A `Preference` has `Compare`, `Reason`, `Match`, `Best`, `Want` and `String`.
 - Seven `Tier` constants, with `Tier.String` and `ParseTier` for the configuration spellings.
-- `names.English` gives a tag's English name, such as "Portuguese (Brazil)" or "Chinese (Traditional, Hong Kong SAR China)", and `names.Languages` lists every language code it names with that code's own English name, such as "tl" with "Tagalog".
+- `names.English` gives a tag's English name, such as "Portuguese (Brazil)" or "Chinese (Traditional, Hong Kong SAR China)", `names.Languages` lists every language code it names with that code's own English name, such as "tl" with "Tagalog", and `names.FromName` reads one of those names back to its tag in any ASCII case, so "Tagalog" gives `fil`.
 - `Fallbacks` and `CloseScripts` return copies of the shipped tables. `WithFallbacks` replaces the table between languages, `ValidateFallbacks` names the entries it drops, and `Default` returns the built-in `Comparer`.
 - `Fallback`, `CloseScript` and `Kind` are the table types.
 

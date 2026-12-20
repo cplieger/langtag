@@ -252,6 +252,19 @@ func (t Tag) ISO3() string {
 	return iso3OfAlpha2()[own]
 }
 
+// ISO1 returns the tag's own language subtag when it has two letters, its
+// ISO 639-1 code: "fr" for fr-CA and fra, "nb" for nob. RFC 5646 §2.2.1
+// gives a language its ISO 639-1 code whenever it has one, so ISO1 is "" for
+// a three-letter own subtag, such as cmn or yue, and for the zero Tag. Like
+// ISO3 it reads the own subtag before macrolanguage folding.
+func (t Tag) ISO1() string {
+	own, _, _ := strings.Cut(t.canon, "-")
+	if len(own) == 2 {
+		return own
+	}
+	return ""
+}
+
 // iso3OfAlpha2 maps every canonical two-letter language subtag to its
 // Base.ISO3. x/text builds a two-letter code's answer by concatenation, one
 // allocation per call, so ISO3 reads this table to stay allocation-free like
