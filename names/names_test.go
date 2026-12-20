@@ -112,20 +112,22 @@ func TestFromName(t *testing.T) {
 		{"French", "fr"},
 		{"FRENCH", "fr"},
 		{" \tfrench\r\n", "fr"},
+		{"\v\fFrench\f\v", "fr"},
 		// Both ends of the alphabet fold.
 		{"afrikaans", "af"},
 		{"zulu", "zu"},
 		{"Norwegian Bokmål", "nb"},
-		// ASCII letters fold; the å is matched as written.
 		{"NORWEGIAN BOKMåL", "nb"},
 		// The ISO 639-2 file names cnr, and the registry names bfi.
 		{"Montenegrin", "cnr"},
 		{"British Sign Language", "bfi"},
-		// A code Parse reads as another subtag gives that subtag's tag.
 		{"Tagalog", "fil"},
 		{"Serbo-Croatian", "sr-Latn"},
 		// Listed under bh and bih.
 		{"Bihari languages", "bh"},
+		// Names that spell a code: ga is also Irish's code.
+		{"fon", "fon"},
+		{"ga", "gaa"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -163,18 +165,47 @@ func TestFromNameRefuses(t *testing.T) {
 	}
 }
 
-// TestFromNameReadsEveryListedName pins the reverse over the whole table:
-// each listed name gives the tag Parse reads its code as. A name listed
-// under codes Parse reads as different tags fails here, because FromName
-// can give only one of them.
+// TestFromNameReadsEveryListedName holds FromName to the ballot's rule over
+// the whole table: a name gives Parse of its code, of its one two-letter code
+// where several share it. A shared name the rule cannot decide, because its
+// codes Parse as different tags and no one of them has two letters, fails.
 func TestFromNameReadsEveryListedName(t *testing.T) {
 	t.Parallel()
+	lower := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if 'A' <= r && r <= 'Z' {
+				return r + 'a' - 'A'
+			}
+			return r
+		}, s)
+	}
+	codes := map[string][]string{}
 	for _, l := range Languages() {
-		want, wantOK := langtag.Parse(l.Code)
-		if got, ok := FromName(l.Name); got != want || ok != wantOK {
-			t.Errorf("FromName(%q) = %q, %v; Parse(%q) = %q, %v", l.Name, got, ok, l.Code, want, wantOK)
+		codes[lower(l.Name)] = append(codes[lower(l.Name)], l.Code)
+	}
+	for name, cs := range codes {
+		code := cs[0]
+		if two := slices.DeleteFunc(slices.Clone(cs), func(c string) bool { return len(c) != 2 }); len(two) == 1 {
+			code = two[0]
+		} else if !parseAlike(cs) {
+			t.Errorf("%q is listed under %v, which Parse reads as different tags with no one two-letter code", name, cs)
+			continue
+		}
+		want, wantOK := langtag.Parse(code)
+		if got, ok := FromName(name); got != want || ok != wantOK {
+			t.Errorf("FromName(%q) = %q, %v; Parse(%q) = %q, %v", name, got, ok, code, want, wantOK)
 		}
 	}
+}
+
+func parseAlike(codes []string) bool {
+	first, _ := langtag.Parse(codes[0])
+	for _, c := range codes[1:] {
+		if tag, _ := langtag.Parse(c); tag != first {
+			return false
+		}
+	}
+	return true
 }
 
 // TestCodeOfPrefersTheTwoLetterCode pins the tie rule on a table whose
@@ -187,13 +218,12 @@ func TestCodeOfPrefersTheTwoLetterCode(t *testing.T) {
 	}
 }
 
-// TestFromNameCapsInputLikeParse pins that FromName and Parse refuse the
-// same input length, whitespace included.
 func TestFromNameCapsInputLikeParse(t *testing.T) {
 	t.Parallel()
 	pad := func(s string, n int) string { return strings.Repeat(" ", n-len(s)) + s }
 	for _, n := range []int{255, 256} {
-		_, nameOK := FromName(pad("French", n))
+		// A name with a two-byte letter, so the cap counts bytes.
+		_, nameOK := FromName(pad("Norwegian Bokmål", n))
 		_, codeOK := langtag.Parse(pad("fr", n))
 		if want := n <= 255; nameOK != want || codeOK != want {
 			t.Errorf("at %d bytes FromName ok = %v and Parse ok = %v, want both %v", n, nameOK, codeOK, want)

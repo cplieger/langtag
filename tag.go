@@ -252,11 +252,10 @@ func (t Tag) ISO3() string {
 	return iso3OfAlpha2()[own]
 }
 
-// ISO1 returns the tag's own language subtag when it has two letters, its
-// ISO 639-1 code: "fr" for fr-CA and fra, "nb" for nob. RFC 5646 §2.2.1
-// gives a language its ISO 639-1 code whenever it has one, so ISO1 is "" for
-// a three-letter own subtag, such as cmn or yue, and for the zero Tag. Like
-// ISO3 it reads the own subtag before macrolanguage folding.
+// ISO1 returns the tag's own language subtag, before macrolanguage folding,
+// when it has two letters: "fr" for fr-CA and fra, "nb" for nob. Parse writes
+// a language that has an ISO 639-1 code in that code, so ISO1 is "" for a
+// three-letter subtag, such as cmn or yue, and for the zero Tag.
 func (t Tag) ISO1() string {
 	own, _, _ := strings.Cut(t.canon, "-")
 	if len(own) == 2 {

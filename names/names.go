@@ -71,9 +71,8 @@ func Languages() []Language {
 	return out
 }
 
-// maxInputBytes caps FromName's input, whitespace included, before any work,
-// at Parse's cap, so the two refuse the same input. Every listed name is far
-// shorter.
+// maxInputBytes is Parse's cap, so FromName refuses by length the input
+// Parse refuses; every listed name is far shorter.
 const maxInputBytes = 255
 
 // asciiSpace holds the six bytes Parse trims as ASCII whitespace.
@@ -85,7 +84,10 @@ const asciiSpace = " \t\n\v\f\r"
 // and ASCII whitespace around it; where several codes share the name, the
 // two-letter one wins. ok is false for any other input, such as a composed
 // name ("Serbian (Latin)"), a code ("fr") or input over 255 bytes, and for a
-// name whose code Parse refuses ("Unknown language" is und).
+// name whose code Parse refuses ("Unknown language" is und). A name can spell
+// another language's code: "ga" gives gaa, the language named Ga, while Parse
+// reads ga as Irish, so a caller taking a name or a code picks which it tries
+// first.
 func FromName(name string) (langtag.Tag, bool) {
 	if len(name) > maxInputBytes {
 		return langtag.Tag{}, false
@@ -93,9 +95,7 @@ func FromName(name string) (langtag.Tag, bool) {
 	return langtag.Parse(codeOf(languages[:], strings.Trim(name, asciiSpace)))
 }
 
-// codeOf returns the code table lists name under, with ASCII case folded,
-// preferring a two-letter code, or "", which Parse refuses, when it lists
-// none.
+// codeOf returns "" for a name table does not list, which Parse refuses.
 func codeOf(table []entry, name string) string {
 	code := ""
 	for _, e := range table {
@@ -106,8 +106,6 @@ func codeOf(table []entry, name string) string {
 	return code
 }
 
-// equalFoldASCII reports whether a and b are equal once ASCII letters are
-// folded to one case; every other byte must match as it is.
 func equalFoldASCII(a, b string) bool {
 	if len(a) != len(b) {
 		return false

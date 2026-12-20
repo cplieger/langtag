@@ -611,52 +611,70 @@ func TestISO3MatchesXText(t *testing.T) {
 
 func TestISO1(t *testing.T) {
 	t.Parallel()
-	cases := map[string]string{
+	for raw, want := range map[string]string{
 		"fr-CA": "fr", "pt-BR": "pt", "zh-Hant-HK": "zh", "sr-Latn": "sr",
 		"nob": "nb", "no": "no", "iw": "he", "es-419": "es",
 		"cmn": "", "yue": "", "fil": "", "cnr": "",
-		"qaa": "", "": "",
-	}
-	for raw, want := range cases {
-		tag, _ := langtag.Parse(raw)
-		if got := tag.ISO1(); got != want {
+	} {
+		if got := langtag.MustParse(raw).ISO1(); got != want {
 			t.Errorf("Parse(%q).ISO1() = %q, want %q", raw, got, want)
 		}
+	}
+	if got := (langtag.Tag{}).ISO1(); got != "" {
+		t.Errorf("the zero Tag's ISO1() = %q, want \"\"", got)
 	}
 }
 
 // TestISO1MatchesISO6392 holds ISO1 to the alpha-2 column of the pinned ISO
-// 639-2 file: each code of a row whose language Parse keeps gives the row's
-// two-letter code, or "" for a row with none. A row Parse reads as another
-// subtag (tl and tgl as fil) is that subtag's tag, which the row cannot judge.
+// 639-2 file: every code in it gives the alpha-2 code of the row listing the
+// subtag Parse reads it as, or "" for a row with none, so an alias is judged
+// by its canonical subtag's row (tl and tgl by fil's).
 func TestISO1MatchesISO6392(t *testing.T) {
 	t.Parallel()
 	b, err := cldr.ReadCopy(".", cldr.ISO6392)
 	if err != nil {
 		t.Fatal(err)
 	}
-	twoLetter := 0
+	var rows [][]string
+	alpha2 := map[string]string{}
 	for line := range strings.Lines(strings.TrimPrefix(string(b), "\ufeff")) {
 		row := strings.Split(strings.TrimRight(line, "\r\n"), "|")
 		if len(row) != 5 {
 			t.Fatalf("ISO 639-2 row %q has %d fields, want 5", line, len(row))
 		}
-		codes := slices.DeleteFunc(slices.Clone(row[:3]), func(c string) bool { return c == "" })
-		for _, raw := range codes {
-			tag, ok := langtag.Parse(raw)
-			own, _, _ := strings.Cut(tag.String(), "-")
-			if !ok || !slices.Contains(codes, own) {
-				continue
-			}
-			if got := tag.ISO1(); got != row[2] {
-				t.Errorf("Parse(%q).ISO1() = %q, want the ISO 639-2 file's %q (%s)", raw, got, row[2], row[3])
-			}
-			if row[2] != "" {
-				twoLetter++
+		rows = append(rows, row)
+		for _, c := range row[:3] {
+			if c != "" {
+				alpha2[c] = row[2]
 			}
 		}
 	}
-	if twoLetter < 350 {
-		t.Errorf("checked %d codes of rows with a two-letter code, want every code of the file's 183 such rows (over 350)", twoLetter)
+	refused := []string{"mis", "mul", "qaa-qtz", "und", "zxx"}
+	// Parse reads bih as bh, a subtag the file no longer lists.
+	unlisted := map[string]string{"bh": "bh"}
+	for _, row := range rows {
+		for _, raw := range row[:3] {
+			if raw == "" {
+				continue
+			}
+			tag, ok := langtag.Parse(raw)
+			if !ok {
+				if !slices.Contains(refused, raw) {
+					t.Errorf("Parse(%q) refused the ISO 639-2 code for %s", raw, row[3])
+				}
+				continue
+			}
+			own, _, _ := strings.Cut(tag.String(), "-")
+			want, listed := alpha2[own]
+			if !listed {
+				if want, listed = unlisted[own]; !listed {
+					t.Errorf("Parse(%q) = %q, a subtag the file does not list", raw, tag)
+					continue
+				}
+			}
+			if got := tag.ISO1(); got != want {
+				t.Errorf("Parse(%q).ISO1() = %q, want %q from the file (%s)", raw, got, want, row[3])
+			}
+		}
 	}
 }
