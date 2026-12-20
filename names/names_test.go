@@ -106,6 +106,131 @@ func TestLanguages(t *testing.T) {
 	}
 }
 
+func TestFromName(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, want string }{
+		{"French", "fr"},
+		{"FRENCH", "fr"},
+		{" \tfrench\r\n", "fr"},
+		{"\v\fFrench\f\v", "fr"},
+		// Both ends of the alphabet fold.
+		{"afrikaans", "af"},
+		{"zulu", "zu"},
+		{"Norwegian Bokmål", "nb"},
+		{"NORWEGIAN BOKMåL", "nb"},
+		// The ISO 639-2 file names cnr, and the registry names bfi.
+		{"Montenegrin", "cnr"},
+		{"British Sign Language", "bfi"},
+		{"Tagalog", "fil"},
+		{"Serbo-Croatian", "sr-Latn"},
+		// Listed under bh and bih.
+		{"Bihari languages", "bh"},
+		// Names that spell a code: ga is also Irish's code.
+		{"fon", "fon"},
+		{"ga", "gaa"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := FromName(tc.name)
+			if !ok || got.String() != tc.want {
+				t.Errorf("FromName(%q) = %q, %v; want %q, true", tc.name, got, ok, tc.want)
+			}
+		})
+	}
+}
+
+func TestFromNameRefuses(t *testing.T) {
+	t.Parallel()
+	for why, name := range map[string]string{
+		"empty":           "",
+		"only whitespace": " \t ",
+		"composed":        "Serbian (Latin)",
+		"code":            "fr",
+		"prefix":          "Fren",
+		"inner space":     "Norwegian  Bokmål",
+		"non-ASCII fold":  "NORWEGIAN BOKMÅL",
+		"non-ASCII space": "\u00a0French",
+		"unlisted":        "Elvish",
+		"und":             "Unknown language",
+		"mul":             "Multiple languages",
+		"zxx":             "No linguistic content",
+		"mis":             "Uncoded languages",
+	} {
+		t.Run(why, func(t *testing.T) {
+			t.Parallel()
+			if got, ok := FromName(name); ok || !got.IsZero() {
+				t.Errorf("FromName(%q) = %q, %v; want the zero Tag, false", name, got, ok)
+			}
+		})
+	}
+}
+
+// TestFromNameReadsEveryListedName holds FromName to the ballot's rule over
+// the whole table: a name gives Parse of its code, of its one two-letter code
+// where several share it. A shared name the rule cannot decide, because its
+// codes Parse as different tags and no one of them has two letters, fails.
+func TestFromNameReadsEveryListedName(t *testing.T) {
+	t.Parallel()
+	lower := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if 'A' <= r && r <= 'Z' {
+				return r + 'a' - 'A'
+			}
+			return r
+		}, s)
+	}
+	codes := map[string][]string{}
+	for _, l := range Languages() {
+		codes[lower(l.Name)] = append(codes[lower(l.Name)], l.Code)
+	}
+	for name, cs := range codes {
+		code := cs[0]
+		if two := slices.DeleteFunc(slices.Clone(cs), func(c string) bool { return len(c) != 2 }); len(two) == 1 {
+			code = two[0]
+		} else if !parseAlike(cs) {
+			t.Errorf("%q is listed under %v, which Parse reads as different tags with no one two-letter code", name, cs)
+			continue
+		}
+		want, wantOK := langtag.Parse(code)
+		if got, ok := FromName(name); got != want || ok != wantOK {
+			t.Errorf("FromName(%q) = %q, %v; Parse(%q) = %q, %v", name, got, ok, code, want, wantOK)
+		}
+	}
+}
+
+func parseAlike(codes []string) bool {
+	first, _ := langtag.Parse(codes[0])
+	for _, c := range codes[1:] {
+		if tag, _ := langtag.Parse(c); tag != first {
+			return false
+		}
+	}
+	return true
+}
+
+// TestCodeOfPrefersTheTwoLetterCode pins the tie rule on a table whose
+// three-letter codes sort around the two-letter one.
+func TestCodeOfPrefersTheTwoLetterCode(t *testing.T) {
+	t.Parallel()
+	table := []entry{{"chi", "Chinese"}, {"zh", "Chinese"}, {"zho", "Chinese"}}
+	if got := codeOf(table, "chinese"); got != "zh" {
+		t.Errorf("codeOf(%v, \"chinese\") = %q, want zh", table, got)
+	}
+}
+
+func TestFromNameCapsInputLikeParse(t *testing.T) {
+	t.Parallel()
+	pad := func(s string, n int) string { return strings.Repeat(" ", n-len(s)) + s }
+	for _, n := range []int{255, 256} {
+		// A name with a two-byte letter, so the cap counts bytes.
+		_, nameOK := FromName(pad("Norwegian Bokmål", n))
+		_, codeOK := langtag.Parse(pad("fr", n))
+		if want := n <= 255; nameOK != want || codeOK != want {
+			t.Errorf("at %d bytes FromName ok = %v and Parse ok = %v, want both %v", n, nameOK, codeOK, want)
+		}
+	}
+}
+
 // TestEveryLanguageReachable pins that English names every language the
 // table lists that Parse accepts: a row keyed by a code Parse canonicalizes
 // away is reachable only if the canonical subtag has a row too.

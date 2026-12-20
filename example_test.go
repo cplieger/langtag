@@ -34,6 +34,19 @@ func ExampleTag_ISO3() {
 	// yue   -> yue
 }
 
+// ISO1 names the tag's own language in two letters, for an API keyed on
+// ISO 639-1 codes, and is empty for a language that has none.
+func ExampleTag_ISO1() {
+	for _, raw := range []string{"fr-CA", "fra", "nob", "yue"} {
+		fmt.Printf("%-5s -> %q\n", raw, langtag.MustParse(raw).ISO1())
+	}
+	// Output:
+	// fr-CA -> "fr"
+	// fra   -> "fr"
+	// nob   -> "nb"
+	// yue   -> ""
+}
+
 // Compare grades the distance rather than answering yes or no.
 func ExamplePreference_Compare() {
 	p := langtag.Prefer(langtag.MustParse("nob"))

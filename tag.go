@@ -252,6 +252,18 @@ func (t Tag) ISO3() string {
 	return iso3OfAlpha2()[own]
 }
 
+// ISO1 returns the tag's own language subtag, before macrolanguage folding,
+// when it has two letters: "fr" for fr-CA and fra, "nb" for nob. Parse writes
+// a language that has an ISO 639-1 code in that code, so ISO1 is "" for a
+// three-letter subtag, such as cmn or yue, and for the zero Tag.
+func (t Tag) ISO1() string {
+	own, _, _ := strings.Cut(t.canon, "-")
+	if len(own) == 2 {
+		return own
+	}
+	return ""
+}
+
 // iso3OfAlpha2 maps every canonical two-letter language subtag to its
 // Base.ISO3. x/text builds a two-letter code's answer by concatenation, one
 // allocation per call, so ISO3 reads this table to stay allocation-free like

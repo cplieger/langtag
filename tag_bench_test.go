@@ -46,6 +46,7 @@ func TestTagAccessorsAreAllocationFree(t *testing.T) {
 				"StatedScript": func() { parseSinkString = tag.StatedScript() },
 				"Region":       func() { parseSinkString = tag.Region() },
 				"ISO3":         func() { parseSinkString = tag.ISO3() },
+				"ISO1":         func() { parseSinkString = tag.ISO1() },
 				"MultiScript":  func() { parseSinkBool = tag.MultiScript() },
 				"IsZero":       func() { parseSinkBool = tag.IsZero() },
 			}

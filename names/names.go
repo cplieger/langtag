@@ -1,8 +1,9 @@
 // Package names gives a langtag Tag its English name, composed the way
 // CLDR en's locale display pattern composes one: "Serbian (Latin)",
-// "Chinese (Traditional, Hong Kong SAR China)". The table is generated from
-// pinned CLDR and ISO 639-2 files and checked in, so importing the package
-// does no work at init.
+// "Chinese (Traditional, Hong Kong SAR China)", and [FromName] reads a
+// listed language name back to its tag. The table is generated from pinned
+// CLDR and ISO 639-2 files and checked in, so importing the package does no
+// work at init.
 package names
 
 //go:generate go -C ../internal/gen run ./names
@@ -68,6 +69,60 @@ func Languages() []Language {
 		out[i] = Language{Code: e.code, Name: e.name}
 	}
 	return out
+}
+
+// maxInputBytes is Parse's cap, so FromName refuses by length the input
+// Parse refuses; every listed name is far shorter.
+const maxInputBytes = 255
+
+// asciiSpace holds the six bytes Parse trims as ASCII whitespace.
+const asciiSpace = " \t\n\v\f\r"
+
+// FromName returns the tag of the language [Languages] lists under name, its
+// reverse: "French" and " french " give fr, and "Tagalog" gives fil, the tag
+// Parse reads tl as. name matches a listed name whole, with ASCII case folded
+// and ASCII whitespace around it; where several codes share the name, the
+// two-letter one wins. ok is false for any other input, such as a composed
+// name ("Serbian (Latin)"), a code ("fr") or input over 255 bytes, and for a
+// name whose code Parse refuses ("Unknown language" is und). A name can spell
+// another language's code: "ga" gives gaa, the language named Ga, while Parse
+// reads ga as Irish, so a caller taking a name or a code picks which it tries
+// first.
+func FromName(name string) (langtag.Tag, bool) {
+	if len(name) > maxInputBytes {
+		return langtag.Tag{}, false
+	}
+	return langtag.Parse(codeOf(languages[:], strings.Trim(name, asciiSpace)))
+}
+
+// codeOf returns "" for a name table does not list, which Parse refuses.
+func codeOf(table []entry, name string) string {
+	code := ""
+	for _, e := range table {
+		if equalFoldASCII(e.name, name) && (code == "" || len(e.code) == 2 && len(code) != 2) {
+			code = e.code
+		}
+	}
+	return code
+}
+
+func equalFoldASCII(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range len(a) {
+		if lowerASCII(a[i]) != lowerASCII(b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func lowerASCII(c byte) byte {
+	if 'A' <= c && c <= 'Z' {
+		return c + 'a' - 'A'
+	}
+	return c
 }
 
 func lookup(table []entry, code string) (string, bool) {
