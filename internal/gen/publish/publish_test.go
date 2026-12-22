@@ -48,7 +48,6 @@ func TestWritePublishesTheSet(t *testing.T) {
 	}
 }
 
-// checkPublishedMode asserts name's permission bits.
 func checkPublishedMode(t *testing.T, name string, want fs.FileMode) {
 	t.Helper()
 	fi, err := os.Stat(name)
