@@ -4,6 +4,14 @@ Each section names one change, newest first: a removed API or a class of input w
 
 To list the steps between the version you pin and the one you are moving to, run `git diff <old tag>..<new tag> -- docs/migrating.md`.
 
+## langtag builds for Linux only
+
+langtag is built and tested for Linux only, as every library of its maintainer is. No package held code for another system: the table generator and one test drop the branches they kept for Windows. The API and every answer are unchanged.
+
+Steps:
+
+1. Build your app for Linux.
+
 ## `Parse` follows the registry's Preferred-Value and adds no region
 
 `Parse` answers the IANA registry's Preferred-Value for a language subtag the registry deprecates, and keeps no region the input does not state. These inputs change, with any stated script or region kept:
