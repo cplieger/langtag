@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -285,9 +284,6 @@ func TestNoInitWork(t *testing.T) {
 		}
 	}
 	bin := filepath.Join(dir, "initprobe")
-	if runtime.GOOS == "windows" {
-		bin += ".exe"
-	}
 	build := exec.CommandContext(t.Context(), goBin, "build", "-o", bin, ".")
 	build.Dir = dir
 	// An ambient -mod=mod is refused in workspace mode.

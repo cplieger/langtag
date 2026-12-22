@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/cplieger/go/filesafe"
@@ -59,7 +58,9 @@ func Write(ctx context.Context, root string, outs []Output) error {
 		}
 	}()
 	for _, o := range outs {
-		p, err := filesafe.NewPendingFileInRoot(ctx, r, filepath.FromSlash(o.Path), writeOptions()...)
+		// 0644 leaves a published table readable by every reader of the
+		// repo whatever the umask.
+		p, err := filesafe.NewPendingFileInRoot(ctx, r, filepath.FromSlash(o.Path), filesafe.WithMode(0o644))
 		if err != nil {
 			return fmt.Errorf("publish %s: %w", o.Path, err)
 		}
@@ -96,16 +97,6 @@ func commitAll(ctx context.Context, pending []staged) error {
 		return fmt.Errorf("published %s, but filesafe could not confirm it survives a crash: its directory sync failed, or the volume cannot promise one", strings.Join(notDurable, ", "))
 	}
 	return nil
-}
-
-// writeOptions makes a published table readable by every reader of the
-// repo whatever the umask; filesafe refuses a mode on Windows, whose chmod
-// sets only the read-only attribute.
-func writeOptions() []filesafe.WriteOption {
-	if runtime.GOOS == "windows" {
-		return nil
-	}
-	return []filesafe.WriteOption{filesafe.WithMode(0o644)}
 }
 
 // checkDestination refuses a destination that is neither absent nor a

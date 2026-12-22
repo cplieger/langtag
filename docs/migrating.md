@@ -1,8 +1,16 @@
 # Migrating
 
-Each section names one change, newest first: a removed API or a class of input whose result changes, and what to do about stored keys. The input changes are written for a developer whose database, cache or preference map is keyed on `Tag.String()` or `Tag.Language()`.
+Each section names one change, newest first, and what to do about it. The input changes are written for a developer whose database, cache or preference map is keyed on `Tag.String()` or `Tag.Language()`.
 
 To list the steps between the version you pin and the one you are moving to, run `git diff <old tag>..<new tag> -- docs/migrating.md`.
+
+## langtag supports Linux only
+
+langtag is built and tested for Linux only, as are its maintainer's other libraries. The table generator's publisher and two tests drop the branches they kept for Windows. The public API and its results are unchanged.
+
+Steps:
+
+1. Build your app for Linux.
 
 ## `Parse` follows the registry's Preferred-Value and adds no region
 

@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -49,9 +48,6 @@ func TestWritePublishesTheSet(t *testing.T) {
 	}
 }
 
-// checkPublishedMode asserts name's mode where the platform has Unix
-// permission bits, and on Windows, which reports 0666 for any writable
-// regular file, only that the file is writable.
 func checkPublishedMode(t *testing.T, name string, want fs.FileMode) {
 	t.Helper()
 	fi, err := os.Stat(name)
@@ -59,14 +55,7 @@ func checkPublishedMode(t *testing.T, name string, want fs.FileMode) {
 		t.Errorf("stat %s: %v", name, err)
 		return
 	}
-	got := fi.Mode().Perm()
-	if runtime.GOOS == "windows" {
-		if got&0o200 == 0 {
-			t.Errorf("%s's mode = %v, want a writable file", name, got)
-		}
-		return
-	}
-	if got != want {
+	if got := fi.Mode().Perm(); got != want {
 		t.Errorf("%s's mode = %v, want %v: a published file every reader of the repo can read", name, got, want)
 	}
 }
