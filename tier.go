@@ -5,9 +5,9 @@ package langtag
 //
 // The order ranks kinds of claim, narrowest to widest, not reading effort:
 // [TierOtherScript], CLDR's generic 50, is farther to read than the curated
-// pairs above it. Tiers 0 through 3 follow from standards data.
-// [TierIntelligible] and [TierSharedLiteracy] are curated, and the second
-// licenses a different language entirely, so it needs its own opt-in.
+// pairs above it. Tiers 0 through 3 follow from standards data, and the next two
+// are curated. Store a floor by its [Tier.String] name: a new major version can
+// shift the numbers.
 type Tier uint8
 
 const (
@@ -53,7 +53,7 @@ const (
 	// TierSharedLiteracy means a different, possibly unrelated language that
 	// readers of the wanted one are broadly literate in: Catalan readers read
 	// Spanish. It runs one way only and is reached only by a floor naming it;
-	// the built-in table holds one entry, and [WithFallbacks] adds more.
+	// the built-in table holds one entry, and [WithFallbacks] replaces the table.
 	TierSharedLiteracy
 
 	// TierNone means no relationship worth acting on. It is also the answer

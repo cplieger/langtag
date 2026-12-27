@@ -19,8 +19,8 @@ var client = httpclient.New(2 * time.Minute)
 // not cost a run.
 const attempts = 3
 
-// Get returns the body at url, requested with header, retrying a retryable
-// status or a transport error before the response arrives. It refuses a
+// Get returns the body at url, requested with header, retrying retryable statuses
+// and transient errors, an incomplete response body included. It refuses a
 // status other than 2xx, and a body over limit bytes with a
 // *httpclient.ResponseTooLargeError, which it stops reading once limit+1
 // bytes arrive.

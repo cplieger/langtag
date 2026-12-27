@@ -1,6 +1,8 @@
 package langtag_test
 
 import (
+	"cmp"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -509,74 +511,32 @@ func TestISO3(t *testing.T) {
 	}
 }
 
-// Sonarr's IsoLanguages.cs rows, copied with each row's ThreeLetterCode:
-// https://github.com/Sonarr/Sonarr/blob/2b39049ee6e16e1b326792009ea4b985e29adf48/src/NzbDrone.Core/Parser/IsoLanguages.cs
-func TestISO3MatchesSonarr(t *testing.T) {
+// TestISO3MatchesISO6392 reads every two-letter code of the pinned ISO 639-2 list and
+// expects its three-letter code, the terminology one where the list has two. tl is the
+// one exception: Parse reads it as fil, as CLDR does.
+func TestISO3MatchesISO6392(t *testing.T) {
 	t.Parallel()
-	rows := []struct{ name, twoLetter, country, threeLetter string }{
-		{"English", "en", "", "eng"},
-		{"French", "fr", "fr", "fra"},
-		{"Spanish", "es", "", "spa"},
-		{"German", "de", "de", "deu"},
-		{"Italian", "it", "", "ita"},
-		{"Danish", "da", "", "dan"},
-		{"Dutch", "nl", "", "nld"},
-		{"Japanese", "ja", "", "jpn"},
-		{"Icelandic", "is", "", "isl"},
-		{"Chinese", "zh", "cn", "zho"},
-		{"Russian", "ru", "", "rus"},
-		{"Polish", "pl", "", "pol"},
-		{"Vietnamese", "vi", "", "vie"},
-		{"Swedish", "sv", "", "swe"},
-		{"Norwegian", "no", "", "nor"},
-		{"Norwegian", "nb", "", "nob"},
-		{"Finnish", "fi", "", "fin"},
-		{"Turkish", "tr", "", "tur"},
-		{"Portuguese", "pt", "pt", "por"},
-		{"Flemish", "nl", "", "nld"},
-		{"Greek", "el", "", "ell"},
-		{"Korean", "ko", "", "kor"},
-		{"Hungarian", "hu", "", "hun"},
-		{"Hebrew", "he", "", "heb"},
-		{"Lithuanian", "lt", "", "lit"},
-		{"Czech", "cs", "", "ces"},
-		{"Arabic", "ar", "", "ara"},
-		{"Hindi", "hi", "", "hin"},
-		{"Bulgarian", "bg", "", "bul"},
-		{"Malayalam", "ml", "", "mal"},
-		{"Ukrainian", "uk", "", "ukr"},
-		{"Slovak", "sk", "", "slk"},
-		{"Thai", "th", "th", "tha"},
-		{"PortugueseBrazil", "pt", "br", "por"},
-		{"SpanishLatino", "es", "mx", "spa"},
-		{"Romanian", "ro", "", "ron"},
-		{"Latvian", "lv", "", "lav"},
-		{"Persian", "fa", "", "fas"},
-		{"Catalan", "ca", "", "cat"},
-		{"Croatian", "hr", "", "hrv"},
-		{"Serbian", "sr", "", "srp"},
-		{"Bosnian", "bs", "", "bos"},
-		{"Estonian", "et", "", "est"},
-		{"Tamil", "ta", "", "tam"},
-		{"Indonesian", "id", "", "ind"},
-		{"Macedonian", "mk", "", "mkd"},
-		{"Slovenian", "sl", "", "slv"},
-		{"Azerbaijani", "az", "", "aze"},
-		{"Uzbek", "uz", "", "uzb"},
-		{"Malay", "ms", "", "msa"},
-		{"Urdu", "ur", "", "urd"},
-		{"Romansh", "rm", "", "roh"},
-		{"Georgian", "ka", "", "kat"},
-		{"Irish", "ga", "", "gle"},
+	list, err := os.ReadFile("internal/cldr/pinned/ISO-639-2_utf-8.txt")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, row := range rows {
-		raw := row.twoLetter
-		if row.country != "" {
-			raw += "-" + row.country
+	checked := 0
+	for line := range strings.Lines(strings.TrimPrefix(string(list), "\ufeff")) {
+		f := strings.Split(strings.TrimSpace(line), "|")
+		if len(f) != 5 || f[2] == "" {
+			continue
 		}
-		if got := langtag.MustParse(raw).ISO3(); got != row.threeLetter {
-			t.Errorf("Sonarr %s: Parse(%q).ISO3() = %q, want %q", row.name, raw, got, row.threeLetter)
+		want := cmp.Or(f[1], f[0])
+		if f[2] == "tl" {
+			want = "fil"
 		}
+		if got := langtag.MustParse(f[2]).ISO3(); got != want {
+			t.Errorf("Parse(%q).ISO3() = %q, want %q (%s)", f[2], got, want, f[3])
+		}
+		checked++
+	}
+	if checked < 180 {
+		t.Errorf("the list holds %d two-letter codes, want at least 180", checked)
 	}
 }
 

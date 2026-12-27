@@ -1,6 +1,6 @@
 # Third-party notices
 
-The generated tables carry data from the Unicode Common Locale Data Repository (CLDR), whose license is reproduced below. [Data sources](docs/data-sources.md) names the input files of each table, with the two that are not from CLDR: the IANA Language Subtag Registry, which IANA [dedicates to the public domain](https://www.iana.org/help/licensing-terms), and the ISO 639-2 code list.
+langtag carries data from the three sources below. [Data sources](docs/data-sources.md) names the input files of each generated table.
 
 ## Unicode CLDR
 
@@ -12,8 +12,11 @@ Data included, selected and converted. The generated tables read the release `in
 - `regiontable.go`: the region groups of `common/supplemental/supplementalData.xml` and the region clusters of `common/supplemental/languageInfo.xml`.
 - `registrytable.go`: the language, variant, region and script aliases of `common/supplemental/supplementalMetadata.xml`.
 - `names/table.go` and `names/testdata/names.golden`: the English names and display patterns of `cldr-localenames-full` in cldr-json.
+- `fallbacks.go` and `scripts.go`: pairs of languages and scripts with their distances, from `languageInfo.xml`.
 - `regions_test.go`, `scripttable_test.go` and `scripts_test.go`: hand copies of rows of the same files, which the tests compare the tables with.
-- `internal/gen/likely/testdata/`: two cuts of `likelySubtags.xml`.
+- `internal/gen/`: rows of the same files in the generators' tests, and two cuts of `likelySubtags.xml` in `likely/testdata/`.
+
+Design followed, no code included: `internal/gen/containment/match.go` rates regions as the [language matching of UTS #35](https://www.unicode.org/reports/tr35/tr35.html#EnhancedLanguageMatching) does.
 
 The license is CLDR's `LICENSE` at `release-49`. `cldr-localenames-full` ships the same file.
 
@@ -78,3 +81,26 @@ authorization of the copyright holder.
 
 SPDX-License-Identifier: Unicode-3.0
 ```
+
+## IANA Language Subtag Registry
+
+<https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry>
+
+Data included:
+
+- `internal/cldr/pinned/language-subtag-registry`: the registry as published.
+- `registrytable.go`, `names/table.go`, `names/testdata/names.golden` and `testdata/variant-prefixes.txt`: records selected and converted.
+- Tests at the root and in `internal/gen/`: single records.
+
+IANA and the IETF [state](https://www.iana.org/help/licensing-terms) that any rights they may have in the registry are subject to the [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode) public domain dedication. CC0 does not ask a copy to carry its text.
+
+## ISO 639-2 code list
+
+<https://www.loc.gov/standards/iso639-2/ISO-639-2_utf-8.txt>, by the Library of Congress, the ISO 639-2 Registration Authority
+
+Data included:
+
+- `internal/cldr/pinned/ISO-639-2_utf-8.txt`: the list as published.
+- `names/table.go` and `names/testdata/names.golden`: English names selected and converted.
+
+The file carries no license text. Its [download page](https://www.loc.gov/standards/iso639-2/ascii_8bits.html) says that it may be used to load the list into a database, and names no condition. Separately, the Library publishes [the codes](https://id.loc.gov/vocabulary/iso639-2.html) through its linked data service, which it describes as [a public domain data set](https://id.loc.gov/about/).

@@ -18,7 +18,7 @@ Steps:
 
 | Input | Before | After |
 | --- | --- | --- |
-| `bh`, `bih` | `bh`, `ISO1` `bh` | `bih`, `ISO1` empty; `Language` stays `bho` |
+| `bh`, `bih` | `bh`, `ISO1` `bh` | `bih`, `ISO1` empty, `Language` stays `bho` |
 | `dek` | `dek`, `Script` `Zzzz` | `sqm`, `Script` `Latn` |
 | `mrd` | `mrd`, `Script` `Zzzz` | `mgp`, `Script` `Deva` |
 | `nte` | `nte`, `Script` `Zzzz` | `eko`, `Script` `Latn` |
@@ -150,7 +150,7 @@ The `sgn` aliases also apply to any region spelling `x/text` canonicalizes onto 
 | `sgn-ES` | `ssp` | `ssp` |
 | `sgn-SE` | `swl` | `swl` |
 
-The table shows the 19 bare regions and two scripted keys; every other script behaves the same. Checked from the registry's tables rather than a sample.
+The table shows the 19 bare regions and two scripted keys. Every other script behaves the same. Checked from the registry's tables rather than a sample.
 
 For each of the 19 regions and each of the 260 scripts the old `Parse` keeps after `sgn`, `sgn-<Script>-<Region>` was an old key and now gives `<lang>-<Script>`. The old `Parse` gave that same key for `<lang>-<Script>`. Of the 20,517 distinct keys the old `Parse` produced over the census, 4,959 re-parse differently: the 19 bare `sgn-<Region>` keys and 4,940 `sgn-<Script>-<Region>` keys.
 
@@ -195,7 +195,7 @@ It now keeps its own language and script (`sv-Zmth`, `emi-Zmth`, `ssy-Zmth`, `oz
 
 The census's script axis is every pair of a 2- or 3-letter code and a registry script whose script `x/text`'s own `Parse` does not answer. It also holds every one of those pairs with each registry region whose form loses the stated script, found by that same predicate rather than inferred from the bare pair. The region is part of the key the compact core is looked up by, so a region can keep a form out of the core or expose it.
 
-The class is therefore measured on its own language axis, not where another family reaches it. Two scripts are affected, `Zmth` and `Zzzz`; `Qaai` is the one other script `x/text` answers differently, and that is CLDR's `Qaai` to `Zinh` alias, which this release applies itself.
+The class is therefore measured on its own language axis, not where another family reaches it. Two scripts are affected, `Zmth` and `Zzzz`. `Qaai` is the one other script `x/text` answers differently, and that is CLDR's `Qaai` to `Zinh` alias, which this release applies itself.
 
 **`Language()` keys.** A cache or preference map keyed on `Language()` and rebuilt from source can lose a payload the same way, and the same procedure applies. The census derives both key views, the stored key `String()` and the cache key `Language()`, in both directions, over the input list and every decorated form of each alias. For `Language()` it finds 135 merges and 114 splits.
 
