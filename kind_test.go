@@ -2,6 +2,9 @@ package langtag_test
 
 import (
 	"fmt"
+	"os"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/langtag/v3"
@@ -223,6 +226,28 @@ func TestFallbackEntriesCarryProvenance(t *testing.T) {
 		if f.Reason == "" {
 			t.Errorf("entry %s->%s has an empty Reason", f.Want, f.Have)
 		}
+	}
+}
+
+// TestFallbackTablePage compares the table of docs/fallback-table.md with the shipped
+// one, row by row.
+func TestFallbackTablePage(t *testing.T) {
+	t.Parallel()
+	page, err := os.ReadFile("docs/fallback-table.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want []string
+	for line := range strings.Lines(string(page)) {
+		if cells := strings.Split(line, " | "); strings.HasPrefix(line, "| `") && len(cells) == 4 {
+			got = append(got, strings.Join(cells[:3], " | "))
+		}
+	}
+	for _, f := range langtag.Fallbacks() {
+		want = append(want, fmt.Sprintf("| `%s` | `%s` | %s", f.Want, f.Have, f.Kind))
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the page lists\n%s\nand Fallbacks returns\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 

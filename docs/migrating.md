@@ -18,7 +18,7 @@ Steps:
 
 | Input | Before | After |
 | --- | --- | --- |
-| `bh`, `bih` | `bh`, `ISO1` `bh` | `bih`, `ISO1` empty; `Language` stays `bho` |
+| `bh`, `bih` | `bh`, `ISO1` `bh` | `bih`, `ISO1` empty, `Language` stays `bho` |
 | `dek` | `dek`, `Script` `Zzzz` | `sqm`, `Script` `Latn` |
 | `mrd` | `mrd`, `Script` `Zzzz` | `mgp`, `Script` `Deva` |
 | `nte` | `nte`, `Script` `Zzzz` | `eko`, `Script` `Latn` |

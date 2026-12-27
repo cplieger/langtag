@@ -106,19 +106,17 @@ var builtinFallbacks = []Fallback{
 		Want: "sr", Have: "hr", Kind: Intelligible,
 		Reason: "Serbian and Croatian are mutually intelligible, and Serbian " +
 			"schooling teaches the Latin script Croatian is written in.",
-		Provenance: "CLDR languageInfo.xml release-48 lines 23 and 25, sh->hr and sh->sr, " +
-			"distance 4. CLDR aliases sh to sr_Latn (supplementalMetadata.xml line 241) and " +
-			"comments out its own sr rows (languageInfo.xml lines 22 and 24), so this " +
-			"entry is langtag's reading of the sh rows as Serbian.",
+		Provenance: "CLDR languageInfo.xml, sh->hr and sh->sr, distance 4. CLDR aliases " +
+			"sh to sr_Latn (supplementalMetadata.xml) and comments out its own sr rows, " +
+			"so this entry is langtag's reading of the sh rows as Serbian.",
 	},
 	{
 		Want: "sr", Have: "bs", Kind: Intelligible,
 		Reason: "Serbian and Bosnian are mutually intelligible, and Serbian " +
 			"schooling teaches the Latin script Bosnian is written in.",
-		Provenance: "CLDR languageInfo.xml release-48 lines 21 and 25, sh->bs and sh->sr, " +
-			"distance 4. CLDR aliases sh to sr_Latn (supplementalMetadata.xml line 241) and " +
-			"comments out its own sr rows (languageInfo.xml lines 22 and 24), so this " +
-			"entry is langtag's reading of the sh rows as Serbian.",
+		Provenance: "CLDR languageInfo.xml, sh->bs and sh->sr, distance 4. CLDR aliases " +
+			"sh to sr_Latn (supplementalMetadata.xml) and comments out its own sr rows, " +
+			"so this entry is langtag's reading of the sh rows as Serbian.",
 	},
 	{
 		Want: "cs", Have: "sk", Kind: Intelligible,
@@ -130,9 +128,8 @@ var builtinFallbacks = []Fallback{
 		Want: "ms", Have: "id", Kind: Intelligible,
 		Reason: "Malay and Indonesian are standards of one language, written in " +
 			"the same Latin alphabet and spelling since 1972.",
-		Provenance: "CLDR languageInfo.xml release-48 line 107, ms->id distance 30, and " +
-			"line 261, id->ms distance 10: both directions. ISO 639-3 places ind " +
-			"inside the msa macrolanguage.",
+		Provenance: "CLDR languageInfo.xml, ms->id, distance 30, and id->ms, distance 10: " +
+			"both directions. ISO 639-3 places ind inside the msa macrolanguage.",
 	},
 	{
 		Want: "ca", Have: "es", Kind: SharedLiteracy,

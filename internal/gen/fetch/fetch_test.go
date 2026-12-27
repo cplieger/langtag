@@ -17,7 +17,7 @@ import (
 func TestGet(t *testing.T) {
 	t.Parallel()
 	const limit = 1 << 10
-	var flaky, missing atomic.Int32
+	var flaky, missing, cut atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/echo":
@@ -28,6 +28,13 @@ func TestGet(t *testing.T) {
 		case "/flaky":
 			if flaky.Add(1) == 1 {
 				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			_, _ = w.Write([]byte("ok"))
+		case "/cut":
+			if cut.Add(1) == 1 {
+				w.Header().Set("Content-Length", "2")
+				_, _ = w.Write([]byte("o"))
 				return
 			}
 			_, _ = w.Write([]byte("ok"))
@@ -62,6 +69,13 @@ func TestGet(t *testing.T) {
 		body, err := Get(t.Context(), srv.URL+"/flaky", nil, limit)
 		if err != nil || string(body) != "ok" {
 			t.Errorf("Get after one 503 = %q, %v; want the retried body", body, err)
+		}
+	})
+	t.Run("cut short", func(t *testing.T) {
+		t.Parallel()
+		body, err := Get(t.Context(), srv.URL+"/cut", nil, limit)
+		if err != nil || string(body) != "ok" {
+			t.Errorf("Get after one body cut short = %q, %v; want the whole body of the next answer", body, err)
 		}
 	})
 	t.Run("at the bound", func(t *testing.T) {

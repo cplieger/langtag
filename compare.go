@@ -235,6 +235,7 @@ func (p Preference) Best[T any](candidates []T, tagOf func(T) Tag, floor Tier) (
 		switch {
 		case t < best:
 			best = t
+			clear(out) // the caller keeps the array, and a replaced candidate must not stay in it
 			out = append(out[:0], cand)
 		case t == best:
 			out = append(out, cand)

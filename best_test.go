@@ -112,6 +112,22 @@ func TestBest(t *testing.T) {
 // TestBestSkipsUnparsedCandidates covers the realistic case of an episode
 // carrying a track Plex could not label. It must never be chosen, and it must
 // not prevent a real candidate from being found.
+// TestBestReleasesReplacedCandidates checks that a candidate a closer one replaced
+// is not kept alive by the array behind the result.
+func TestBestReleasesReplacedCandidates(t *testing.T) {
+	t.Parallel()
+	picked, _, ok := langtag.Prefer(langtag.MustParse("nb")).
+		Best(tracks(t, "nn", "da", "nb"), trackLang, langtag.TierIntelligible)
+	if !ok || len(picked) != 1 || picked[0].name != "nb" {
+		t.Fatalf("Best = %v, %v; want nb alone", names(picked), ok)
+	}
+	for _, left := range picked[1:cap(picked)] {
+		if left != (track{}) {
+			t.Errorf("the array behind the result still holds %q", left.name)
+		}
+	}
+}
+
 func TestBestSkipsUnparsedCandidates(t *testing.T) {
 	t.Parallel()
 	candidates := []track{

@@ -82,7 +82,7 @@ UPDATE_GOLDEN=1 go test -run TestNamesGolden ./names
 
 The report compares the rows of the pinned `likelySubtags.xml` with those of `<tag>`, in memory, and writes no file. It names the languages whose `Tag.MultiScript` answer changes, including those that change through their macrolanguage (`kmr` through `ku`), and every row added, removed or given another script. An unchanged table writes nothing. Errors go to standard error. The pull request then shows every script, region and name change as a diff of the generated tables to review.
 
-The ISO 639-2 file has no versions, so moving the CLDR pin keeps its SHA-256, as it keeps the registry's. Neither publisher keeps an old version, so the bytes each pin names are committed under `internal/cldr/pinned`, and the generators read those two files from there. Every table also reads a CLDR or cldr-json file, which the generators download at the pinned release and refuse on a SHA-256 mismatch, so regenerating needs the network. To take the Registration Authority's current file, move its pin with today's fetch date; the command rewrites the copy and the pin together:
+The ISO 639-2 file has no versions, so moving the CLDR pin keeps its SHA-256, as it keeps the registry's. Neither publisher keeps an old version, so the bytes each pin names are committed under `internal/cldr/pinned`, and the generators read those two files from there. Every table also reads a CLDR or cldr-json file, which the generators download at the pinned release and refuse on a SHA-256 mismatch, so regenerating needs the network. To take the Registration Authority's current file, move its pin with today's fetch date. The command rewrites the copy and the pin together:
 
 ```sh
 go -C internal/gen run ./pin -iso

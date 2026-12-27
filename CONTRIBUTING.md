@@ -19,4 +19,4 @@ go test -run '^$' -fuzz FuzzParse -fuzztime 60s
 
 Pull-request CI runs `go test`, which replays only the seeds in `FuzzParse` and the inputs committed under `testdata/fuzz/`, so it never generates new input. Commit any failing input the run writes to `testdata/fuzz/FuzzParse/` with the fix.
 
-The generators are a module of their own, `internal/gen`, so a library they use never enters the module graph of a program that imports langtag. `go test ./...` at the root leaves them out; test them with `go -C internal/gen test ./...`, as CI does.
+The generators are a module of their own, `internal/gen`, so a library they use never enters the module graph of a program that imports langtag. `go test ./...` at the root leaves them out. Test them with `go -C internal/gen test ./...`, as CI does.

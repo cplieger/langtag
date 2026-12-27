@@ -1,6 +1,6 @@
 # Third-party notices
 
-The generated tables carry data from the Unicode Common Locale Data Repository (CLDR), whose license is reproduced below. [Data sources](docs/data-sources.md) names the input files of each table, with the two that are not from CLDR: the IANA Language Subtag Registry, which IANA [dedicates to the public domain](https://www.iana.org/help/licensing-terms), and the ISO 639-2 code list.
+The generated tables carry data from the three sources below. [Data sources](docs/data-sources.md) names the input files of each table.
 
 ## Unicode CLDR
 
@@ -78,3 +78,19 @@ authorization of the copyright holder.
 
 SPDX-License-Identifier: Unicode-3.0
 ```
+
+## IANA Language Subtag Registry
+
+<https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry>
+
+Data included, as published in `internal/cldr/pinned/language-subtag-registry`, and selected and converted in `registrytable.go`, `names/table.go` and `testdata/variant-prefixes.txt`.
+
+IANA [dedicates its rights in the registry to the public domain](https://www.iana.org/help/licensing-terms), so there is no license text to reproduce.
+
+## ISO 639-2 code list
+
+<https://www.loc.gov/standards/iso639-2/ISO-639-2_utf-8.txt>, by the Library of Congress, the ISO 639-2 Registration Authority
+
+Data included, as published in `internal/cldr/pinned/ISO-639-2_utf-8.txt`, and selected and converted in `names/table.go`.
+
+The list comes without a license text. Its [download page](https://www.loc.gov/standards/iso639-2/ascii_8bits.html) offers the file for loading into a database and sets no condition. The Library also publishes the codes through its linked data service, which it describes as [a public domain data set](https://id.loc.gov/about/).
