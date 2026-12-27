@@ -636,3 +636,43 @@ var preferredLanguages = map[string]string{
 	"zir": "scv",
 	"zkb": "kjh",
 }
+
+// newLanguages are the languages the registry has entered since 2023-10-16, apart
+// from one x/text reads as another code (bih as bh), each with its macrolanguage
+// in CLDR, itself without one.
+var newLanguages = map[string]newLanguage{
+	"cls": {own: "cls", macro: "sa"},
+	"dyl": {own: "dyl", macro: "dyl"},
+	"hnm": {own: "hnm", macro: "hnm"},
+	"isv": {own: "isv", macro: "isv"},
+	"lfb": {own: "lfb", macro: "lfb"},
+	"luh": {own: "luh", macro: "luh"},
+	"oak": {own: "oak", macro: "oak"},
+	"olb": {own: "olb", macro: "olb"},
+	"osd": {own: "osd", macro: "osd"},
+	"rrm": {own: "rrm", macro: "rrm"},
+	"scz": {own: "scz", macro: "scz"},
+	"sjc": {own: "sjc", macro: "sjc"},
+	"tvg": {own: "tvg", macro: "tvg"},
+	"vsn": {own: "vsn", macro: "vsn"},
+	"ynb": {own: "ynb", macro: "ynb"},
+	"zhk": {own: "zhk", macro: "zhk"},
+}
+
+// newScripts are the scripts the registry has entered since 2023-10-16, keyed in
+// lower case.
+var newScripts = map[string]string{
+	"berf": "Berf",
+	"chis": "Chis",
+	"gara": "Gara",
+	"gukh": "Gukh",
+	"hntl": "Hntl",
+	"krai": "Krai",
+	"onao": "Onao",
+	"seal": "Seal",
+	"sidt": "Sidt",
+	"tayo": "Tayo",
+	"todr": "Todr",
+	"tols": "Tols",
+	"tutg": "Tutg",
+}

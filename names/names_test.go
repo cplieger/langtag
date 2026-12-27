@@ -60,6 +60,7 @@ func TestEnglishUnnamed(t *testing.T) {
 		"zero": {},
 		// cmn parses and keeps its own subtag; the registry contributes sign languages alone, so no source the generator reads names cmn.
 		"cmn": langtag.MustParse("cmn"),
+		"hnm": langtag.MustParse("hnm"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

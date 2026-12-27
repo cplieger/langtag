@@ -5,6 +5,7 @@
 //	go -C internal/gen run ./pin -release <tag> -json <cldr-json release>  move the CLDR pin
 //	go -C internal/gen run ./pin -iso                                      re-pin the ISO 639-2 file today
 //	go -C internal/gen run ./pin -registry                                 re-pin the IANA Language Subtag Registry
+//	go -C internal/gen run ./pin -registry-file <file>                     re-pin the registry to this file
 //
 // Then go generate ./... in langtag's module root regenerates the tables.
 package main
@@ -33,11 +34,12 @@ func main() {
 	jsonVersion := flag.String("json", "", "with -release, the cldr-json release packaging it")
 	iso := flag.Bool("iso", false, "fetch the ISO 639-2 file again and pin it at today's date")
 	registry := flag.Bool("registry", false, "fetch the IANA Language Subtag Registry again and pin it")
+	registryFile := flag.String("registry-file", "", "pin this file as the IANA Language Subtag Registry, without fetching it")
 	root := flag.String("root", source.Root, "langtag's module root")
 	flag.Parse()
 	today := time.Now().UTC().Format(time.DateOnly)
-	req := request{release: *release, jsonVersion: *jsonVersion, today: today, iso: *iso, registry: *registry}
-	if err := run(context.Background(), *root, req, source.Get); err != nil {
+	req := request{release: *release, jsonVersion: *jsonVersion, today: today, iso: *iso, registry: *registry || *registryFile != ""}
+	if err := run(context.Background(), *root, req, registryFrom(*registryFile, source.Get)); err != nil {
 		fmt.Fprintln(os.Stderr, "pin:", err)
 		os.Exit(1)
 	}
@@ -59,6 +61,19 @@ func (req request) moves(f cldr.File) bool {
 // getFunc returns a file at a pin without checking it; source.Get outside
 // tests.
 type getFunc func(ctx context.Context, f cldr.File, p cldr.Pin) ([]byte, error)
+
+// registryFrom returns get, reading the registry from file when one is named.
+func registryFrom(file string, get getFunc) getFunc {
+	if file == "" {
+		return get
+	}
+	return func(ctx context.Context, f cldr.File, p cldr.Pin) ([]byte, error) {
+		if f == cldr.Registry {
+			return os.ReadFile(file)
+		}
+		return get(ctx, f, p)
+	}
+}
 
 // run writes root's pin file for req, and the copy of each unversioned file
 // whose pin moves, fetching every file whose pin moves.

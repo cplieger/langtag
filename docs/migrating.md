@@ -4,6 +4,21 @@ Each section names one change, newest first, and what to do about it. The input 
 
 To list the steps between the version you pin and the one you are moving to, run `git diff <old tag>..<new tag> -- docs/migrating.md`.
 
+## `Parse` reads 16 more languages and 13 more scripts
+
+`Parse` refused 16 languages and 13 scripts that entered IANA's registry after `x/text`'s copy of it was made. It now reads them:
+
+- the languages `cls`, `dyl`, `hnm`, `isv`, `lfb`, `luh`, `oak`, `olb`, `osd`, `rrm`, `scz`, `sjc`, `tvg`, `vsn`, `ynb` and `zhk`, also after their Prefix, as in `zh-hnm`
+- the scripts `Berf`, `Chis`, `Gara`, `Gukh`, `Hntl`, `Krai`, `Onao`, `Seal`, `Sidt`, `Tayo`, `Todr`, `Tols` and `Tutg`
+
+What `Parse` read before gives the same tag. `Tag.WithResolvedScript` writes the script out for `och` and `xsd`, with and without a region, which it returned unchanged.
+
+Steps:
+
+1. If your app keeps the raw text of a tag `Parse` refuses, as a key for example, look for one of these. It now has a tag. `hnm` and `zh-hnm` are both `hnm`, and `cls` shares its `Tag.Language`, `sa`, with Sanskrit, so put the entries together that now have one key.
+2. If your app stores keys made with `Tag.WithResolvedScript`, write the keys that begin with `och` or `xsd` and state no script anew: `och` is `och-Seal`, `och-CN` is `och-Seal-CN` and `xsd` is `xsd-Sidt`.
+3. If your app shows the name of a language, show `Tag.String` when `names.English` answers `false`, as it does for the new ones.
+
 ## `ParseTier` refuses a blank inside a name
 
 `ParseTier` dropped every space and tab, so it read `iden tical` as `identical`. It now drops them only around the name. It reads upper case and `same_language` as before.

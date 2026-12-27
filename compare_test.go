@@ -21,12 +21,14 @@ func TestCompare(t *testing.T) {
 		"tagalog and filipino": {"tl", "fil", langtag.TierIdentical},
 
 		// Tier 1, macrolanguage folding. This row is the reported bug.
-		"bokmal wants norwegian": {"nob", "nor", langtag.TierSameLanguage},
-		"norwegian wants bokmal": {"nor", "nob", langtag.TierSameLanguage},
-		"mandarin wants chinese": {"cmn", "zh", langtag.TierSameLanguage},
-		"chinese wants mandarin": {"zh", "cmn", langtag.TierSameLanguage},
-		"msa wants arabic":       {"arb", "ar", langtag.TierSameLanguage},
-		"swahili":                {"swh", "sw", langtag.TierSameLanguage},
+		"bokmal wants norwegian":            {"nob", "nor", langtag.TierSameLanguage},
+		"norwegian wants bokmal":            {"nor", "nob", langtag.TierSameLanguage},
+		"mandarin wants chinese":            {"cmn", "zh", langtag.TierSameLanguage},
+		"chinese wants mandarin":            {"zh", "cmn", langtag.TierSameLanguage},
+		"sanskrit wants classical sanskrit": {"sa", "cls", langtag.TierSameLanguage},
+		"classical sanskrit wants sanskrit": {"cls", "sa", langtag.TierSameLanguage},
+		"msa wants arabic":                  {"arb", "ar", langtag.TierSameLanguage},
+		"swahili":                           {"swh", "sw", langtag.TierSameLanguage},
 
 		// Tier 1, region only, never across a CLDR cluster.
 		"mexican vs latin american spanish": {"es-MX", "es-419", langtag.TierSameLanguage},
@@ -73,6 +75,9 @@ func TestCompare(t *testing.T) {
 		"polish wants czech":             {"pl", "cs", langtag.TierNone},
 		"galician wants spanish":         {"gl", "es", langtag.TierNone},
 		"cantonese wants mandarin":       {"yue", "cmn", langtag.TierNone},
+		"chinese wants hainanese":        {"zh", "hnm", langtag.TierNone},
+		"hainanese wants mandarin":       {"hnm", "cmn", langtag.TierNone},
+		"hainanese wants cantonese":      {"hnm", "yue", langtag.TierNone},
 		"egyptian wants standard arabic": {"arz", "arb", langtag.TierNone},
 		"english wants japanese":         {"en", "ja", langtag.TierNone},
 	}

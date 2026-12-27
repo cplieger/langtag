@@ -225,3 +225,27 @@ func TestRunRefusesAnUpdateBuiltFromAMovedPin(t *testing.T) {
 		t.Errorf("the pin = (%q, %v), want the first run's:\n%s\nthe second run restored the ISO 639-2 sum its own update was built from", got, readErr, landed)
 	}
 }
+
+func TestRegistryFrom(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "registry")
+	if err := os.WriteFile(file, []byte("from the file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fetch := func(_ context.Context, f cldr.File, _ cldr.Pin) ([]byte, error) {
+		return []byte("fetched " + f.Base()), nil
+	}
+	for _, c := range []struct {
+		named string
+		file  cldr.File
+		want  string
+	}{
+		{file, cldr.Registry, "from the file"},
+		{file, cldr.ISO6392, "fetched " + cldr.ISO6392.Base()},
+		{"", cldr.Registry, "fetched " + cldr.Registry.Base()},
+	} {
+		if got, err := registryFrom(c.named, fetch)(t.Context(), c.file, cldr.Pinned()); err != nil || string(got) != c.want {
+			t.Errorf("registryFrom(%q) of %s = %q, %v; want %q", c.named, c.file.Base(), got, err, c.want)
+		}
+	}
+}

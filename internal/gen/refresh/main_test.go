@@ -118,7 +118,14 @@ func (g *fakeGo) run(_ context.Context, root string, stdout io.Writer, env []str
 		return err
 	}
 	for _, path := range g.writes[step] {
-		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(path)), []byte("new "+path), 0o600); err != nil {
+		content := []byte("new " + path)
+		if path == cldr.Registry.CopyPath() {
+			var err error
+			if content, err = os.ReadFile(args[slices.Index(args, "-registry-file")+1]); err != nil {
+				return err
+			}
+		}
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(path)), content, 0o600); err != nil {
 			return err
 		}
 	}
@@ -150,9 +157,23 @@ func moduleRoot(t *testing.T) string {
 		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, atThePin(path), 0o600); err != nil {
+		content := atThePin(path)
+		if path == cldr.Registry.CopyPath() {
+			var err error
+			if content, err = pinnedRegistry(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(p, content, 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	iso, err := cldr.ReadCopy("../../..", cldr.ISO6392)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(cldr.ISO6392.CopyPath())), iso, 0o600); err != nil {
+		t.Fatal(err)
 	}
 	return root
 }
@@ -166,6 +187,11 @@ func movingGo() *fakeGo {
 			"test":     {"names/testdata/names.golden"},
 		},
 	}
+}
+
+// pinnedRegistry publishes the registry the pin names.
+func pinnedRegistry(context.Context) ([]byte, error) {
+	return cldr.ReadCopy("../../..", cldr.Registry)
 }
 
 func readOut(t *testing.T, dir string) (title, body string) {
@@ -212,7 +238,7 @@ func TestRunAtThePinChangesNothing(t *testing.T) {
 	api := (&fakeGitHub{t: t, latest: cldr.Release, releases: published(cldr.JSONVersion, "47.0.0")}).serve()
 	root, out, g := moduleRoot(t), t.TempDir(), movingGo()
 	var w bytes.Buffer
-	if err := run(t.Context(), &w, request{root: root, out: out}, api, g.run); err != nil {
+	if err := run(t.Context(), &w, request{root: root, out: out}, api, pinnedRegistry, g.run); err != nil {
 		t.Fatal(err)
 	}
 	if want := fmt.Sprintf("no change: the pin already names %s (cldr-json %s)\n", cldr.Release, cldr.JSONVersion); w.String() != want {
@@ -248,7 +274,7 @@ func TestRunResumesAnUnfinishedRegeneration(t *testing.T) {
 				t.Fatal(err)
 			}
 			var w bytes.Buffer
-			if err := run(t.Context(), &w, request{root: root, out: out}, api, fake.run); err != nil {
+			if err := run(t.Context(), &w, request{root: root, out: out}, api, pinnedRegistry, fake.run); err != nil {
 				t.Fatal(err)
 			}
 			if !strings.Contains(w.String(), "resumed the regeneration at "+cldr.Release) || !strings.Contains(w.String(), g.Path) {
@@ -286,7 +312,7 @@ func TestRunMovesThePin(t *testing.T) {
 	api := fake.serve()
 	root, out, g := moduleRoot(t), t.TempDir(), movingGo()
 	var w bytes.Buffer
-	if err := run(t.Context(), &w, request{root: root, out: out}, api, g.run); err != nil {
+	if err := run(t.Context(), &w, request{root: root, out: out}, api, pinnedRegistry, g.run); err != nil {
 		t.Fatal(err)
 	}
 	wantCalls := []string{
@@ -307,7 +333,7 @@ func TestRunMovesThePin(t *testing.T) {
 	if want := fmt.Sprintf("feat: update the CLDR data to %s (cldr-json %s)\n", next, nextJSON("0.1")); gotTitle != want {
 		t.Errorf("title = %q", gotTitle)
 	}
-	if want := body(cldr.Pinned(), cldr.Pin{Release: next, JSONVersion: nextJSON("0.1")}, g.report); gotBody != want {
+	if want := body(change{from: cldr.Pinned(), to: cldr.Pin{Release: next, JSONVersion: nextJSON("0.1")}}, g.report); gotBody != want {
 		t.Errorf("body.md = %q, want %q", gotBody, want)
 	}
 	wantChanges := []string{"internal/cldr/cldr.go", "scripttable.go", "names/table.go", "names/testdata/names.golden"}
@@ -335,7 +361,7 @@ func TestRunTakesTheReleaseFlag(t *testing.T) {
 	api := (&fakeGitHub{t: t, releases: published("49.0.0", "48.2.3", "48.2.0", "48.1.0", cldr.JSONVersion)}).serve()
 	root, g := moduleRoot(t), movingGo()
 	var w bytes.Buffer
-	if err := run(t.Context(), &w, request{root: root, release: "release-48-2"}, api, g.run); err != nil {
+	if err := run(t.Context(), &w, request{root: root, release: "release-48-2"}, api, pinnedRegistry, g.run); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(g.calls, "-C internal/gen run ./pin -release release-48-2 -json 48.2.3") {
@@ -394,7 +420,7 @@ func TestRunRefuses(t *testing.T) {
 			api := (&fakeGitHub{t: t, latest: latest, releases: c.releases, status: c.status}).serve()
 			out, g := t.TempDir(), movingGo()
 			g.fail = c.fail
-			err := run(t.Context(), io.Discard, request{root: moduleRoot(t), release: c.release, out: out}, api, g.run)
+			err := run(t.Context(), io.Discard, request{root: moduleRoot(t), release: c.release, out: out}, api, pinnedRegistry, g.run)
 			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
 				t.Errorf("run = %v, want an error containing %q", err, c.wantErr)
 			}
@@ -446,7 +472,7 @@ func TestBody(t *testing.T) {
 	const reminder = "is corrected in this pull request.\n"
 	t.Run("unchanged table", func(t *testing.T) {
 		t.Parallel()
-		b := body(from, to, "")
+		b := body(change{from: from, to: to}, "")
 		if !strings.HasPrefix(b, "Moves the CLDR pin from `release-48` (cldr-json `48.0.0`) to `release-49` (cldr-json `49.0.1`).\n\nThe script table keeps every row.\n") {
 			t.Errorf("body = %q, want the move then the unchanged table", b)
 		}
@@ -457,7 +483,7 @@ func TestBody(t *testing.T) {
 		for i := 0; report.Len() < 2*bodyLimit; i++ {
 			fmt.Fprintf(&report, "| `row%d` | `Latn` | `Cyrl` |\n", i)
 		}
-		b := body(from, to, report.String())
+		b := body(change{from: from, to: to}, report.String())
 		if len(b) > bodyLimit {
 			t.Errorf("body is %d bytes, want at most %d", len(b), bodyLimit)
 		}
@@ -471,17 +497,17 @@ func TestBody(t *testing.T) {
 		}
 	})
 	// room is the longest report that fits whole.
-	room := bodyLimit - (len(body(from, to, "\n")) - 1)
+	room := bodyLimit - (len(body(change{from: from, to: to}, "\n")) - 1)
 	t.Run("at the limit", func(t *testing.T) {
 		t.Parallel()
-		b := body(from, to, strings.Repeat("y", room-1)+"\n")
+		b := body(change{from: from, to: to}, strings.Repeat("y", room-1)+"\n")
 		if len(b) != bodyLimit || strings.Contains(b, cutNote) {
 			t.Errorf("a body of exactly %d bytes is %d bytes, cut %v; want it whole", bodyLimit, len(b), strings.Contains(b, cutNote))
 		}
 	})
 	t.Run("one over", func(t *testing.T) {
 		t.Parallel()
-		b := body(from, to, strings.Repeat("y", room)+"\n")
+		b := body(change{from: from, to: to}, strings.Repeat("y", room)+"\n")
 		if len(b) > bodyLimit || !strings.Contains(b, cutNote) {
 			t.Errorf("a body one byte over is %d bytes, cut %v; want it cut to fit", len(b), strings.Contains(b, cutNote))
 		}
@@ -522,7 +548,7 @@ func TestGeneratedListsEveryOutput(t *testing.T) {
 }
 
 // TestEveryRegeneratedOutputCarriesAHeader checks every path a refresh
-// rewrites, the pin aside, is one cldr.Stale reads a header off, so an
+// rewrites, the pin and the registry's copy it hashes aside, is one cldr.Stale reads a header off, so an
 // output cannot join the regeneration without the header that makes a
 // half-finished run visible.
 func TestEveryRegeneratedOutputCarriesAHeader(t *testing.T) {
@@ -531,7 +557,7 @@ func TestEveryRegeneratedOutputCarriesAHeader(t *testing.T) {
 	for _, g := range cldr.GeneratedFiles() {
 		checked = append(checked, g.Path)
 	}
-	want := slices.DeleteFunc(slices.Clone(generated), func(p string) bool { return p == pinFile })
+	want := slices.DeleteFunc(slices.Clone(generated), func(p string) bool { return p == pinFile || p == cldr.Registry.CopyPath() })
 	if !slices.Equal(checked, want) {
 		t.Errorf("cldr.Stale checks %q, refresh regenerates %q", checked, want)
 	}
@@ -557,4 +583,119 @@ func TestGoCommand(t *testing.T) {
 			t.Errorf("goCommand of an unknown command = %v, want the exit error naming it", err)
 		}
 	})
+}
+
+// TestRunFollowsTheRegistry: a register IANA has changed starts a refresh on its
+// own, and joins one a new CLDR release starts.
+func TestRunFollowsTheRegistry(t *testing.T) {
+	t.Parallel()
+	const date = "9999-12-31" // later than every pin
+	later := []byte("File-Date: " + date + "\n%%\nType: language\nSubtag: xyz\nDescription: New\nAdded: " + date + "\n%%\n")
+	changed := func(context.Context) ([]byte, error) { return later, nil }
+	tables := []string{"generate ./...", "UPDATE_GOLDEN=1 test -count=1 -run ^TestNamesGolden$ ./names"}
+	copied := cldr.Registry.CopyPath()
+	for name, c := range map[string]struct {
+		latest, json, title string
+		calls, changes      []string
+	}{
+		"alone": {
+			cldr.Release, cldr.JSONVersion, "feat: update the languages and scripts to IANA's registry of " + date + "\n",
+			append([]string{"-C internal/gen run ./pin -registry-file FILE"}, tables...),
+			[]string{"internal/cldr/cldr.go", copied, "registrytable.go"},
+		},
+		"with a new CLDR release": {
+			next, nextJSON("0.0"), fmt.Sprintf("feat: update the CLDR data to %s (cldr-json %s)\n", next, nextJSON("0.0")),
+			append([]string{"-C internal/gen run ./likely -diff " + next, "-C internal/gen run ./pin -release " + next + " -json " + nextJSON("0.0") + " -registry-file FILE"}, tables...),
+			[]string{"internal/cldr/cldr.go", copied, "registrytable.go"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			api := (&fakeGitHub{t: t, latest: c.latest, releases: published(c.json)}).serve()
+			root, out := moduleRoot(t), t.TempDir()
+			g := &fakeGo{report: "report\n", writes: map[string][]string{"./pin": {"internal/cldr/cldr.go", copied}, "generate": {"registrytable.go"}}}
+			var w bytes.Buffer
+			if err := run(t.Context(), &w, request{root: root, out: out}, api, changed, g.run); err != nil {
+				t.Fatal(err)
+			}
+			for i, call := range g.calls {
+				if before, _, found := strings.Cut(call, "-registry-file "); found {
+					g.calls[i] = before + "-registry-file FILE"
+				}
+			}
+			if !slices.Equal(g.calls, c.calls) {
+				t.Errorf("ran %q, want %q", g.calls, c.calls)
+			}
+			if got, err := os.ReadFile(filepath.Join(out, "files", filepath.FromSlash(copied))); err != nil || !bytes.Equal(got, later) {
+				t.Errorf("the proposal holds the registry %q (%v), want the one the run compared", got, err)
+			}
+			if want := "moved the registry's pin to File-Date " + date + "\n"; !strings.Contains(w.String(), want) {
+				t.Errorf("printed %q, want %q in it", w.String(), want)
+			}
+			if changes := readProposal(t, out); !slices.Equal(changes, c.changes) {
+				t.Errorf("proposal.json lists %q, want %q", changes, c.changes)
+			}
+			if title, body := readOut(t, out); title != c.title || !strings.Contains(body, "File-Date `"+date+"`") {
+				t.Errorf("title %q and body %q, want the title %q and the File-Date", title, body, c.title)
+			}
+		})
+	}
+}
+
+// TestRunKeepsALaterRegistry: a cache that still serves an earlier file moves
+// nothing back.
+func TestRunKeepsALaterRegistry(t *testing.T) {
+	t.Parallel()
+	api := (&fakeGitHub{t: t, latest: cldr.Release, releases: published(cldr.JSONVersion)}).serve()
+	g := movingGo()
+	earlier := func(context.Context) ([]byte, error) {
+		return []byte("File-Date: 2023-10-16\n%%\nType: language\nSubtag: aa\n%%\n"), nil
+	}
+	var w bytes.Buffer
+	if err := run(t.Context(), &w, request{root: moduleRoot(t)}, api, earlier, g.run); err != nil || len(g.calls) != 0 || !strings.HasPrefix(w.String(), "no change") {
+		t.Errorf("run = %v, printed %q and ran %q, want no change", err, w.String(), g.calls)
+	}
+}
+
+// TestRunRefusesAnUnreadableRegistry: a page in the registry's place, or none, fails
+// the run before anything is written.
+func TestRunRefusesAnUnreadableRegistry(t *testing.T) {
+	t.Parallel()
+	down := errors.New("iana.org is down")
+	for name, registry := range map[string]registryFunc{
+		"a page": func(context.Context) ([]byte, error) { return []byte("<html>\nmaintenance\n</html>"), nil },
+		"none":   func(context.Context) ([]byte, error) { return nil, down },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			api := (&fakeGitHub{t: t, latest: cldr.Release, releases: published(cldr.JSONVersion)}).serve()
+			out, g := t.TempDir(), movingGo()
+			if err := run(t.Context(), io.Discard, request{root: moduleRoot(t), out: out}, api, registry, g.run); err == nil {
+				t.Error("run = nil, want an error")
+			}
+			if len(g.calls) != 0 {
+				t.Errorf("ran %q, want no go command", g.calls)
+			}
+			assertNoOut(t, out)
+		})
+	}
+}
+
+// TestRunRefusesACopyItsPinDoesNotName: a run of ./pin stopped after it wrote a copy
+// and before the pin is no finished one.
+func TestRunRefusesACopyItsPinDoesNotName(t *testing.T) {
+	t.Parallel()
+	for _, f := range []cldr.File{cldr.Registry, cldr.ISO6392} {
+		t.Run(f.Base(), func(t *testing.T) {
+			t.Parallel()
+			api := (&fakeGitHub{t: t, latest: cldr.Release, releases: published(cldr.JSONVersion)}).serve()
+			root, g := moduleRoot(t), movingGo()
+			if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(f.CopyPath())), []byte("File-Date: 9999-12-31\n%%\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := run(t.Context(), io.Discard, request{root: root}, api, pinnedRegistry, g.run); err == nil || !strings.Contains(err.Error(), f.Base()) {
+				t.Errorf("run = %v, want an error naming %s", err, f.Base())
+			}
+		})
+	}
 }
