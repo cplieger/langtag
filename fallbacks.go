@@ -56,9 +56,9 @@ func (k Kind) String() string {
 // the reverse holds too. Want and Have are primary language subtags after
 // macrolanguage folding (what [Tag.Language] reports), so one entry covers
 // every spelling. Being bare strings, they can be swapped with no type
-// objecting: [ValidateFallbacks] catches the mechanical mistakes (empty side,
-// same-language pair, unset or unknown Kind), and a Reason that reads
-// backwards is left to review.
+// objecting: [ValidateFallbacks] catches the mechanical mistakes (a side that is
+// empty or not what [Tag.Language] reports, a same-language pair, an unset or
+// unknown Kind), and a Reason that reads backwards is left to review.
 type Fallback struct {
 	// Want is the language subtag a reader asked for.
 	Want string

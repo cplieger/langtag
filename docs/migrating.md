@@ -19,7 +19,7 @@ langtag looks an entry up by the name `Tag.Language` returns. An entry that writ
 Steps:
 
 1. Call `ValidateFallbacks` on your own table. langtag has never applied an entry reported this way, so remove the entry if you do not miss it.
-2. To make the entry work, write the reported name. Check first that you mean the whole language: `zh` covers every Chinese track, where `zh-Hant` named Traditional Chinese alone.
+2. To make the entry work, write the reported name and call `ValidateFallbacks` again, because it reports one side of an entry at a time. A side that names no language has no such name. Check first that you mean the whole language: `zh` covers every Chinese track, where `zh-Hant` named Traditional Chinese alone.
 
 ## `names.English` writes square brackets inside brackets
 
