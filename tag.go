@@ -222,8 +222,8 @@ func Valid(raw string) bool {
 // Tag. It is the storage key, and it is not a tag to hand back to x/text:
 // language.Make and language.Parse both lose a script whose id is above 255,
 // so re-parsing "sv-Zmth" with either gives Swahili (golang/go#83581). For
-// localized component names, pass the primary subtag of this string,
-// [Tag.StatedScript] and [Tag.Region] to a display package separately.
+// localized component names, pass [Tag.LanguageSubtag], [Tag.StatedScript] and
+// [Tag.Region] to a display package separately.
 func (t Tag) String() string { return t.canon }
 
 // IsZero reports whether t names no language. Every comparison involving a

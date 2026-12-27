@@ -45,8 +45,8 @@ func unplacedRegion(r string) bool {
 }
 
 // statesRegion reports whether r, a [Tag.Region], names a region. It is the
-// one predicate behind both the tier and [Tag.CoversRegion], so the two agree
-// that es-ZZ states none.
+// one predicate behind the tier, [Tag.CoversRegion] and [Tag.HasKnownRegion], so
+// they agree that es-ZZ states none.
 func statesRegion(r string) bool {
 	return r != "" && !unplacedRegion(r)
 }
