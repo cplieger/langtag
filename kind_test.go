@@ -119,8 +119,8 @@ func TestMalformedFallbacksAreDropped(t *testing.T) {
 }
 
 // TestValidateFallbacksNamesAnUnreachableSide checks that an entry whose side is not
-// what Tag.Language returns is reported with that side and the key to write, and that
-// WithFallbacks drops it.
+// what Tag.Language returns is reported with that side, and that WithFallbacks does not
+// read it as an entry for the wider language.
 func TestValidateFallbacksNamesAnUnreachableSide(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ want, have, err string }{
@@ -139,7 +139,7 @@ func TestValidateFallbacksNamesAnUnreachableSide(t *testing.T) {
 			want, _ := langtag.Parse(tc.want)
 			have, _ := langtag.Parse(tc.have)
 			if got := langtag.WithFallbacks(table).Prefer(want).Compare(have); got != langtag.TierNone {
-				t.Errorf("WithFallbacks kept the entry: Compare = %v, want %v", got, langtag.TierNone)
+				t.Errorf("WithFallbacks applies the entry: Compare = %v, want %v", got, langtag.TierNone)
 			}
 		})
 	}

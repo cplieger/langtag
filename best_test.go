@@ -339,6 +339,7 @@ func TestParseTier(t *testing.T) {
 		"underscore literacy": {"shared_literacy", langtag.TierSharedLiteracy, true},
 		"tabs around":         {"\tidentical\t", langtag.TierIdentical, true},
 		"a space inside":      {"iden tical", langtag.TierNone, false},
+		"a tab inside":        {"iden\ttical", langtag.TierNone, false},
 		"spaces at a hyphen":  {"same - language", langtag.TierNone, false},
 		"none is not a knob":  {"none", langtag.TierNone, false},
 		"unknown":             {"loose", langtag.TierNone, false},
