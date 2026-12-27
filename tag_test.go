@@ -556,13 +556,15 @@ func TestLanguageSubtag(t *testing.T) {
 func TestHasKnownRegion(t *testing.T) {
 	t.Parallel()
 	for raw, want := range map[string]bool{
-		"pt-BR": true, "es-419": true, "en-001": true, "sr-Latn-XK": true, "pt-Latn-BR": true,
-		"pt": false, "pt-Latn": false, "pt-ZZ": false, "en-AA": false, "en-XA": false, "": false,
+		"pt-BR": true, "es-419": true, "en-001": true, "sr-Latn-XK": true, "pt-Latn-BR": true, "en-FQ": true,
+		"pt": false, "pt-Latn": false, "pt-ZZ": false, "en-AA": false,
 	} {
-		tag, _ := langtag.Parse(raw)
-		if got := tag.HasKnownRegion(); got != want {
+		if got := langtag.MustParse(raw).HasKnownRegion(); got != want {
 			t.Errorf("Parse(%q).HasKnownRegion() = %v, want %v", raw, got, want)
 		}
+	}
+	if (langtag.Tag{}).HasKnownRegion() {
+		t.Error("the zero Tag's HasKnownRegion() = true, want false")
 	}
 }
 
@@ -580,8 +582,9 @@ func TestWithResolvedScript(t *testing.T) {
 }
 
 // TestWithResolvedScriptKeepsTheTag checks, for every language of the pinned registry
-// with and without a region, that writing the script out changes nothing but the text:
-// the result is the tag Parse reads from that text, and it is as close as itself.
+// that Parse reads, with and without a region, that writing the script out changes
+// nothing but the text: Parse reads that text as the same tag, and its language,
+// script and region are the ones it had.
 func TestWithResolvedScriptKeepsTheTag(t *testing.T) {
 	t.Parallel()
 	registry, err := cldr.ReadCopy(".", cldr.Registry)
@@ -612,7 +615,7 @@ func TestWithResolvedScriptKeepsTheTag(t *testing.T) {
 		}
 	}
 	if checked < 8000*5 {
-		t.Errorf("checked %d tags, want every registered language with each region", checked)
+		t.Errorf("checked %d tags, want over 8,000 languages with each region", checked)
 	}
 }
 
@@ -679,6 +682,10 @@ func TestISOCodesMatchISO6392(t *testing.T) {
 			}
 			if got, want := tag.ISO3(), cmp.Or(own[1], own[0]); got != want {
 				t.Errorf("Parse(%q).ISO3() = %q, want %q from the file (%s)", raw, got, want, own[3])
+			}
+			// tl is the one code CLDR gives to another row's language, fil.
+			if raw == row[2] && raw != "tl" && own[2] != raw {
+				t.Errorf("Parse(%q) = %q, the language of another row (%s)", raw, tag, own[3])
 			}
 		}
 	}

@@ -46,7 +46,7 @@ func ExampleTag_WithResolvedScript() {
 	// cnr        -> cnr
 }
 
-// HasKnownRegion tells a country from a placeholder.
+// HasKnownRegion tells a region from a placeholder.
 func ExampleTag_HasKnownRegion() {
 	for _, raw := range []string{"pt-BR", "es-419", "pt", "pt-ZZ"} {
 		fmt.Printf("%-6s -> %v\n", raw, langtag.MustParse(raw).HasKnownRegion())

@@ -265,6 +265,9 @@ func (t Tag) StatedScript() string {
 // meaning must not move when a later CLDR release gives the language another
 // likely script. A tag that states a script comes back unchanged, and so does
 // one whose script is unknown ("Zzzz") or is one [Parse] does not read.
+//
+// The result is another tag, so match with t itself: sr covers sr-Latn, and
+// sr-Cyrl does not.
 func (t Tag) WithResolvedScript() Tag {
 	if t.IsZero() || t.scriptAt != 0 || t.script == unknownScript {
 		return t
@@ -287,10 +290,11 @@ func (t Tag) Region() string {
 	return t.canon[t.regionAt:]
 }
 
-// HasKnownRegion reports whether t states a region that CLDR places in the
-// world. It is false for a tag without a region, for ZZ, CLDR's unknown region,
-// and for the user-assigned codes CLDR does not place. [Tag.CoversRegion] and
-// [TierOtherRegion] read such a tag as one that states no region.
+// HasKnownRegion reports whether t states a region and not a placeholder. It is
+// false without a region, for ZZ, CLDR's unknown region, and for a user-assigned
+// code CLDR places nowhere, such as AA. [Tag.CoversRegion] and [TierOtherRegion]
+// read such a tag as one that states no region. A withdrawn code that [Parse]
+// still reads, such as FQ, counts as a region.
 func (t Tag) HasKnownRegion() bool { return statesRegion(t.Region()) }
 
 // MultiScript reports whether CLDR writes the tag's language in a script
