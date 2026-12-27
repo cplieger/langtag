@@ -2,6 +2,7 @@ package langtag
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
 	"os"
 	"slices"
@@ -300,37 +301,130 @@ func TestParseKeepsStatedScript(t *testing.T) {
 	}
 }
 
-// TestParseRefusesARegistryScriptXTextDoesNotKnow is the refusing side of
-// TestParseKeepsStatedScript, which filters its candidates through
-// language.ParseScript and so cannot see a canonScript that accepted every
-// four-letter subtag. The cases are the scripts the pinned registry lists
-// and x/text's copy does not know, each refused with the zero Tag, and
-// en-Gara also pins the diagnostic naming the script.
-func TestParseRefusesARegistryScriptXTextDoesNotKnow(t *testing.T) {
+// TestParseReadsEveryRegistrySubtag reads each language, script and region of the
+// pinned registry and reads the answer back as the same tag. Refused are the
+// languages that name none and the private-use ranges.
+func TestParseReadsEveryRegistrySubtag(t *testing.T) {
 	t.Parallel()
-	var only []string
-	for _, s := range registryScripts(t) {
-		if !isKnownScript(s) {
-			only = append(only, s)
+	preferred := registryPreferred(t)
+	respelled := map[string]string{"tl": "fil", "sh": "sr", "Qaai": "Zinh"} // CLDR's aliases
+	read := map[string]int{}
+	for _, rec := range registryRecords(t) {
+		sub, typ := rec["Subtag"], rec["Type"]
+		raw := map[string]string{"language": sub, "script": "en-" + sub, "region": "en-" + sub}[typ]
+		if raw == "" || strings.Contains(sub, "..") {
+			continue
 		}
+		got, ok := Parse(raw)
+		if slices.Contains([]string{"mis", "mul", "und", "zxx"}, sub) {
+			if ok {
+				t.Errorf("Parse(%q) = %q, want it refused: it names no language", raw, got)
+			}
+			continue
+		}
+		if again, parsed := Parse(got.String()); !ok || !parsed || again != got {
+			t.Errorf("Parse(%q) = (%q, %v), and read back (%q, %v)", raw, got, ok, again, parsed)
+			continue
+		}
+		want := cmp.Or(preferred[sub], respelled[sub], sub)
+		answer := map[string]string{"language": got.LanguageSubtag(), "script": got.StatedScript(), "region": got.Region()}[typ]
+		if answer != want && (typ != "region" || rec["Preferred-Value"] != answer) {
+			t.Errorf("Parse(%q) answers the %s %q, want %q", raw, typ, answer, want)
+		}
+		read[typ]++
 	}
-	if len(only) == 0 {
-		t.Fatal("every script the pinned registry lists is one x/text knows, so this rule has no case left to check at this pin")
+	if read["language"] < 8200 || read["script"] < 200 || read["region"] < 300 {
+		t.Errorf("read %v, want the whole registry", read)
 	}
-	for _, s := range only {
-		for _, raw := range []string{"en-" + s, "en-" + s + "-US", "ssy-" + s} {
+}
+
+// TestParseReadsTheNewLanguages holds the languages x/text v0.45.0 does not know to
+// the registry and CLDR 49, each on its own and after its extlang Prefix. CLDR folds
+// Classical Sanskrit alone, so another later fold shows here.
+func TestParseReadsTheNewLanguages(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ sub, prefix, macro, script string }{
+		{"cls", "", "sa", "Deva"},
+		{"dyl", "sgn", "", ""},
+		{"hnm", "zh", "", "Hans"},
+		{"isv", "", "", "Latn"},
+		{"lfb", "", "", "Latn"},
+		{"luh", "zh", "", "Hans"},
+		{"oak", "", "", "Beng"},
+		{"olb", "", "", "Latn"},
+		{"osd", "", "", "Cyrl"},
+		{"rrm", "", "", "Latn"},
+		{"scz", "", "", ""},
+		{"sjc", "zh", "", "Hans"},
+		{"tvg", "", "", ""},
+		{"vsn", "", "", ""},
+		{"ynb", "", "", "Latn"},
+		{"zhk", "sgn", "", ""},
+	} {
+		inputs := []string{c.sub, strings.ToUpper(c.sub)}
+		if c.prefix != "" {
+			inputs = append(inputs, c.prefix+"-"+c.sub)
+		}
+		for _, raw := range inputs {
 			got, ok := Parse(raw)
-			if ok || got != (Tag{}) {
-				t.Errorf("Parse(%q) = (%q, %v), want the zero Tag refused: x/text's registry copy does not know %s", raw, got, ok, s)
+			macro, script := cmp.Or(c.macro, c.sub), cmp.Or(c.script, unknownScript)
+			if !ok || got.String() != c.sub || got.Language() != macro || got.Script() != script || got.ISO3() != c.sub || got.ISO1() != "" {
+				t.Errorf("Parse(%q) = %q (%v), language %q, script %q, codes %q and %q; want %q, %q, %q, %q and none",
+					raw, got, ok, got.Language(), got.Script(), got.ISO3(), got.ISO1(), c.sub, macro, script, c.sub)
 			}
 		}
 	}
-	if !slices.Contains(only, "Gara") {
-		t.Fatalf("Gara is not registry-only at this pin; the %d registry-only scripts are %v, so pick one for the diagnostic", len(only), only)
+	for raw, want := range map[string]string{
+		"hnm-Hans-CN": "hnm-Hans-CN", "ZH_HNM_hans_cn": "hnm-Hans-CN", "isv-Cyrl": "isv-Cyrl", "oak-BD": "oak-BD",
+		"hnm-Latn-pinyin": "hnm-Latn", "hnm-CN-u-ca-chinese-x-a": "hnm-CN", "en-seal": "en-Seal", "och-Seal-CN": "och-Seal-CN",
+		"en-hnm": "", "zh-dyl": "", "hnm-000": "", "hnm-QQQ": "", "hnm-Abcd": "", "hnm-pinyin": "", "hnm-yue": "",
+	} {
+		checkParse(t, raw, want)
 	}
-	want := `langtag: MustParse("en-Gara"): script "Gara": x/text: language: subtag "Gara" is well-formed but unknown`
-	if got := mustParsePanic("en-Gara"); got != want {
-		t.Errorf("MustParse(\"en-Gara\") panicked with\n%q, want\n%q", got, want)
+}
+
+// TestNewLanguagesHoldNoRegionRows: the script table's report
+// (internal/multiscript) reads x/text's languages alone, so a new one whose script
+// varies by region would be missing from it.
+func TestNewLanguagesHoldNoRegionRows(t *testing.T) {
+	t.Parallel()
+	for sub, n := range newLanguages {
+		if hasRegionRows(n.own) || hasRegionRows(n.macro) || sub != n.own {
+			t.Errorf("newLanguages[%q] = %+v, want its own subtag and no region row", sub, n)
+		}
+	}
+}
+
+// TestEveryLikelyScriptIsRead: Tag.WithResolvedScript writes a script of the table
+// out, so Parse must read each. CLDR can name one IANA has not registered yet.
+func TestEveryLikelyScriptIsRead(t *testing.T) {
+	t.Parallel()
+	check := func(key, script string) {
+		if got, r := canonScript(script); !r.ok() || got != script {
+			t.Errorf("the table gives %s the script %q, which Parse reads as %q (%v)", key, script, got, r.ok())
+		}
+	}
+	for _, r := range languageScripts {
+		check(r.language, r.script)
+	}
+	for _, r := range regionScripts {
+		check(r.language+"-"+r.region, r.script)
+	}
+}
+
+func TestUnknownRegionOfANewLanguageIsNamed(t *testing.T) {
+	t.Parallel()
+	want := `langtag: MustParse("zh-hnm-AB"): core "hnm-AB": x/text: language: subtag "AB" is well-formed but unknown`
+	if got := mustParsePanic("zh-hnm-AB"); got != want {
+		t.Errorf("MustParse(\"zh-hnm-AB\") panicked with\n%q, want\n%q", got, want)
+	}
+}
+
+func TestUnknownScriptIsNamed(t *testing.T) {
+	t.Parallel()
+	want := `langtag: MustParse("en-Abcd"): script "Abcd": x/text: language: subtag "Abcd" is well-formed but unknown`
+	if got := mustParsePanic("en-Abcd"); got != want {
+		t.Errorf("MustParse(\"en-Abcd\") panicked with\n%q, want\n%q", got, want)
 	}
 }
 
@@ -582,6 +676,10 @@ func TestParseAgreesWithXText(t *testing.T) {
 			ext, prefix := rec["Subtag"], rec["Prefix"]
 			for _, p := range append([]string{prefix}, spellings[prefix]...) {
 				for _, suffix := range []string{"", "-US", "-TW", "-Hant-TW"} {
+					if _, listed := newLanguages[ext]; listed {
+						checkParse(t, p+"-"+ext+suffix, ext+suffix) // RFC 5646 §4.5
+						continue
+					}
 					agree(t, p+"-"+ext+suffix)
 				}
 			}
@@ -753,10 +851,13 @@ func testVariantPrefixes(t *testing.T) {
 		}
 		checkParse(t, prefix+"-"+variant, want.String())
 	}
-	// An extlang x/text does not know (zh-hnm) refuses the core, so the
-	// variant after it is refused too.
 	checkInserted := func(prefix, variant string) {
 		want, _ := xtextParse(prefix)
+		// x/text refuses one of newLanguages; RFC 5646 §4.5 writes it without
+		// its Prefix.
+		if _, rest, _ := strings.Cut(prefix, "-"); newLanguages[rest[:3]].own != "" {
+			want = rest
+		}
 		checkParse(t, prefix+"-"+variant, want)
 	}
 	for variant, prefixes := range variantPrefixes {
@@ -807,8 +908,18 @@ func testVariantPrefixes(t *testing.T) {
 			}
 		}
 	}
-	if rows != 190 {
-		t.Errorf("testdata/variant-prefixes.txt holds %d Prefix fields, want the registry's 190", rows)
+	registry, err := cldr.ReadCopy(".", cldr.Registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := 0
+	for record := range strings.SplitSeq(string(registry), "\n%%\n") {
+		if strings.HasPrefix(record, "Type: variant\n") {
+			want += strings.Count(record, "\nPrefix: ")
+		}
+	}
+	if rows != want || want < 190 {
+		t.Errorf("testdata/variant-prefixes.txt holds %d Prefix fields, want the registry's %d", rows, want)
 	}
 }
 
@@ -941,8 +1052,8 @@ func isoSpellings(t *testing.T) map[string][]string {
 }
 
 // TestRegistryValuesParse holds every language and region the generated
-// tables name to x/text's knowing it: identity reads them with
-// MustParseBase and MustParseRegion, which panic on an unknown one.
+// tables name to x/text's knowing it, or newLanguages': primaryOf and
+// MustParseRegion panic on another.
 func TestRegistryValuesParse(t *testing.T) {
 	t.Parallel()
 	var langs []string
@@ -956,6 +1067,9 @@ func TestRegistryValuesParse(t *testing.T) {
 		langs = append(langs, l)
 	}
 	for _, l := range langs {
+		if _, listed := newLanguages[l]; listed {
+			continue
+		}
 		if b, err := language.ParseBase(l); err != nil || b.String() != l {
 			t.Errorf("language.ParseBase(%q) = (%v, %v), want %q itself", l, b, err, l)
 		}
@@ -975,6 +1089,9 @@ func TestRegistryValuesParse(t *testing.T) {
 	// Parse writes it from this table, never from x/text.
 	for sub, l := range preferredLanguages {
 		_, err := language.ParseBase(l)
+		if _, listed := newLanguages[l]; listed {
+			err = nil
+		}
 		if _, bad := nonLanguages[l]; err != nil || bad || isPrivateUse(l) {
 			t.Errorf("preferredLanguages[%q] = %q, a language Parse cannot answer (%v)", sub, l, err)
 		}

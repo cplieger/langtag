@@ -44,7 +44,7 @@ Only the dominant variety folds. `nob` folds onto `no` and `cmn` onto `zh`, whil
 
 `Tag.LanguageSubtag` reports the language as the canonical form names it, before macrolanguage folding: `nb` for `nob-NO`, where `Tag.Language` is `no`. `Tag.HasKnownRegion` reports whether the tag states a region and not a placeholder, so it is false for `pt` and for `pt-ZZ`.
 
-`Tag.WithResolvedScript` returns the tag with the script `Tag.Script` reports written out: `en-Latn` for `en` and `zh-Hant-TW` for `zh-TW`. A stored key in that form keeps its meaning when a later CLDR release gives the language another likely script. A tag comes back unchanged if it states a script, if its script is unknown, or if `Parse` does not read its script yet. The result is another tag, so use it as the key and keep the original for matching: `sr` covers `sr-Latn`, and `sr-Cyrl` does not.
+`Tag.WithResolvedScript` returns the tag with the script `Tag.Script` reports written out: `en-Latn` for `en` and `zh-Hant-TW` for `zh-TW`. A stored key in that form keeps its meaning when a later CLDR release gives the language another likely script. A tag comes back unchanged if it states a script or if its script is unknown. The result is another tag, so use it as the key and keep the original for matching: `sr` covers `sr-Latn`, and `sr-Cyrl` does not.
 
 `Tag.ISO3` reports the ISO 639-3 code of the tag's own language subtag, before macrolanguage folding: `fra` for `fr-CA`, `nob` for `nb` and `nor` for `no`. Use it for an API that keys on three-letter codes. An ISO 639-2 collection code, such as `ber` for the Berber languages, has no ISO 639-3 code and comes back as it is. `Tag.ISO1` reports the same subtag when it has two letters, `fr` for `fr-CA` and `fra`. `Parse` writes a language that has an ISO 639-1 code in that code, so use `ISO1` for an API that keys on two-letter codes. Both are empty for the zero `Tag`, and `ISO1` is empty for a three-letter subtag, such as `cmn` or `yue`.
 
@@ -52,7 +52,7 @@ Only the dominant variety folds. `nob` folds onto `no` and `cmn` onto `zh`, whil
 
 `Parse` checks the whole input against the language-tag grammar of [RFC 5646 §2.1](https://www.rfc-editor.org/rfc/rfc5646#section-2.1) before it hands anything to `x/text`, and refuses an input with any subtag that fits no production at its position. It keeps the language, extlang, script and region subtags, and syntax-checks then drops every variant, extension and private-use subtag, registered or not.
 
-`x/text` canonicalizes the kept language and region, and validates the script on its own. `Parse` itself checks the structure of the rest, the Prefixes of registered variants, and builds the canonical form. A variant can change the language only through one of the aliases below (`hy-arevmda` is `hyw`), which apply before the variants are dropped. The canonical form is built from the kept subtags only, so it survives a round trip and works as a stored key.
+`x/text` canonicalizes the kept language and region, and validates the script on its own, apart from the newer languages and scripts [below](#aliases). `Parse` itself checks the structure of the rest, the Prefixes of registered variants, and builds the canonical form. A variant can change the language only through one of the aliases below (`hy-arevmda` is `hyw`), which apply before the variants are dropped. The canonical form is built from the kept subtags only, so it survives a round trip and works as a stored key.
 
 A stated script never travels to `x/text` inside a tag. Its compact core packs a script id into eight bits ([`GetCompactCore`](https://go.googlesource.com/text/+/refs/tags/v0.44.0/internal/language/compact.go)), so a script id above 255 loses its top bit into the language field. `language.Parse("emi-Zmth")` answers `en` and `language.Parse("sv-Zmth")` answers `sw`. `language.Parse("ozm-Zzzz")` answers `pa-Arab`, which states a script the input never named.
 
@@ -81,9 +81,10 @@ After `x/text` canonicalizes the kept core, `Parse` applies three kinds of alias
 - CLDR's language-changing variant aliases from `supplementalMetadata.xml`: `hy-arevmda` is `hyw` and `nor-bokmal` is `nb`, keeping the script and region. When an input carries two of these variants, the first one written decides, so `no-bokmal-nynorsk` is `nb` and `no-nynorsk-bokmal` is `nn`.
 - CLDR's `aaland` region alias: `sv-aaland` is `sv-AX`, while a region the input states wins, so `sv-FI-aaland` is `sv-FI`.
 
-Before those aliases, `Parse` applies two rules from the pinned registry, which `x/text`'s older data misses for some inputs:
+Before those aliases, `Parse` applies three rules from the pinned registry, which `x/text`'s older data misses for some inputs:
 
 - A language subtag the registry deprecates with a Preferred-Value is that value ([RFC 5646 §4.5](https://www.rfc-editor.org/rfc/rfc5646#section-4.5)). `bh` and `bih` are `bih`, `dek` is `sqm`, `mrd` is `mgp`, `nte` is `eko`, `shl` is `mrh` and `yol` is `enm`, each keeping a stated script and region. `Tag.Language` of `bih` is `bho`, the language CLDR folds both codes onto.
+- Any other language or script the registry has entered since 16 October 2023 is read from langtag's own list, such as `hnm`, Hainanese, and `Seal`, Small Seal Script. After its Prefix a new language reads as itself, so `zh-hnm` is `hnm`. `Tag.Language` of `cls`, Classical Sanskrit, is `sa`, since CLDR folds it into Sanskrit. The others stand alone, so `hnm` and `zh` are two languages, as `yue` and `zh` are.
 - `Parse` keeps no region the input does not state. `x/text` reads `mo` and `mol` as `ro-MD`. The registry's Preferred-Value for `mo` is `ro`, and CLDR 49 maps both `mo` and `mol` to `ro`, so both are `ro`. `mo-MD` stays `ro-MD`. The two exceptions are the region the `aaland` alias names (`mo-aaland` is `ro-AX`) and the region of an irregular grandfathered tag's Preferred-Value (`en-GB-oed` is `en-GB`).
 
 No other CLDR alias is applied, except CLDR's one script alias, `Qaai` to `Zinh`, which `Parse` applies to a stated script itself (`en-Qaai` is `en-Zinh`). An irregular grandfathered tag takes the registry's Preferred-Value through `x/text`, where the registry gives it one. A regular one takes its Preferred-Value from the registry table, or for `zh-min` and `cel-gaulish`, which the registry leaves without one, the language CLDR gives them (`nan` and `xtg`).
@@ -99,7 +100,7 @@ The registry gives `i-mingo` no Preferred-Value, so it specifies no identity for
 - input the grammar above refuses
 - the placeholder subtags that name no language, which are `und`, `zxx`, `mul` and `mis`
 - private-use subtags, `qaa` through `qtz`
-- a language, script or region subtag that `x/text`'s copy of the IANA Language Subtag Registry does not know
+- a language, script or region subtag that neither `x/text`'s copy of the IANA Language Subtag Registry nor langtag's list of newer ones holds
 
 ## The zero Tag
 

@@ -35,7 +35,7 @@ Every group row counts, including the grouping rows (`419`, `EU`, `UN`) and the 
 
 ## Language Subtag Registry
 
-`registrytable.go` holds what `Parse` checks before and after `x/text`, as [Parsing language tags](parsing.md#grammar) describes. From the registry it takes each extlang's Prefix, the 17 irregular and 9 regular grandfathered tags and each registered variant's Prefixes. It also takes the Preferred-Value of the 19 redundant `sgn-XX` tags and of each language subtag the registry deprecates, such as `bih` for `bh`. From `supplementalMetadata.xml` it takes the ISO 639-2 spellings that fold onto an extlang Prefix, such as `zho` onto `zh`.
+`registrytable.go` holds what `Parse` checks before and after `x/text`, as [Parsing language tags](parsing.md#grammar) describes. From the registry it takes each extlang's Prefix, the 17 irregular and 9 regular grandfathered tags and each registered variant's Prefixes. It also takes the Preferred-Value of the 19 redundant `sgn-XX` tags and of each language subtag the registry deprecates, such as `bih` for `bh`, and the languages and scripts the registry has entered since 16 October 2023, which `x/text` v0.45.0 does not know. `bih` is left out, since `x/text` reads it as `bh`. From `supplementalMetadata.xml` it takes the ISO 639-2 spellings that fold onto an extlang Prefix, such as `zho` onto `zh`, and the macrolanguage of each new language, such as `sa` for `cls`.
 
 It takes the languages of `zh-min` and `cel-gaulish` from there too, since the registry leaves both without a Preferred-Value. It also takes the variant aliases that change the language, such as `hy_arevmda` to `hyw`, and the `aaland` region alias. The last is the one script alias, `Qaai` to `Zinh`, which `Parse` applies to a stated script itself. The table's header names both sources, the registry's File-Date and the SHA-256 of each file.
 
@@ -97,16 +97,16 @@ go generate ./...
 
 ### The monthly refresh
 
-One command runs the steps above for the newest release:
+One command runs the steps above for the newest CLDR release and the registry IANA publishes now:
 
 ```sh
 go -C internal/gen run ./refresh
 ```
 
-It reads the latest CLDR release tag and the newest cldr-json release of that CLDR release, and fails when cldr-json has not published it yet. `-release <tag>` names another CLDR release. Otherwise it writes the script table's report, moves the pin, regenerates every table, updates the names golden and prints each path it changed.
+It reads the latest CLDR release tag and the newest cldr-json release of that CLDR release, and fails when cldr-json has not published it yet. `-release <tag>` names another CLDR release. It compares the SHA-256 of the published registry with the pinned one, so a registry IANA changed starts a refresh without a new CLDR release. An older File-Date than the pinned one moves nothing. When either is new it writes the script table's report for a new CLDR release, moves the pin to the registry it compared, regenerates every table, updates the names golden and prints each path it changed.
 
-It prints `no change` when the pin already names both releases and every generated file's header names that pin too. When the pin names the release and a generated file does not, an earlier regeneration stopped half way. The command finishes it and reports the paths it rewrote, rather than reporting no change over a tree holding tables from two releases.
+It prints `no change` when the pin already names both releases and the published registry, and every generated file's header names that pin too. When the pin names the release and a generated file does not, an earlier regeneration stopped half way. The command finishes it and reports the paths it rewrote, rather than reporting no change over a tree holding tables from two releases.
 
-With `-out <dir>` it also writes a proposal there: `proposal.json` lists the paths it changed, none when the pin did not move, `files/` holds their new content, and `title` and `body.md`, the report included, hold the pull request's text. `GITHUB_TOKEN`, when set, authenticates its GitHub API reads. A failed regeneration names the ISO 639-2 and registry pins above, which a refresh never moves.
+With `-out <dir>` it also writes a proposal there: `proposal.json` lists the paths it changed, none when nothing changed, `files/` holds their new content, and `title` and `body.md`, the report included, hold the pull request's text. `GITHUB_TOKEN`, when set, authenticates its GitHub API reads. A failed regeneration names the ISO 639-2 and registry pins above. A refresh never moves the ISO 639-2 pin.
 
 The `community-data-refresh.yaml` workflow runs this command on `dev` on the 3rd of each month, and on demand with an optional `release`. It holds no secret and uploads the proposal as an artifact. The [community data refresh](https://github.com/cplieger/ci/blob/main/docs/workflows.md#workflows-for-this-repository-only) in cplieger/ci reads that artifact and, when the proposal changes anything, opens or updates the `community-data-refresh` pull request against `dev`. The pull request needs a passing `ci / validate` and a human merge.

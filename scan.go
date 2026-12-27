@@ -162,6 +162,8 @@ type tagScan struct {
 	// statedRegion is whether the input itself holds the core's region, the
 	// only region Parse keeps from x/text's answer.
 	statedRegion bool
+	// listed is whether lang is one of newLanguages, which the core names und.
+	listed bool
 }
 
 func (g *tagScan) at(i int) string { return g.raw[g.subtags[i].at:g.subtags[i].end] }
@@ -636,17 +638,32 @@ func matchGrandfathered(s string) grandfathered {
 type kept struct{ core, script, lang string }
 
 // xtextCore returns what x/text canonicalizes: head, then the kept core
-// from raw[from:], with the stated script and its separator left out.
+// from raw[from:], with the stated script and its separator left out. One of
+// newLanguages is und there, since x/text may refuse it.
 func (g *tagScan) xtextCore(head string, from int) kept {
 	k := kept{core: head + g.raw[from:g.coreEnd], lang: head}
 	if head == "" {
 		k.lang = g.raw[g.lang.at:g.lang.end]
+		var lb [8]byte
+		if _, listed := newLanguages[string(lowerInto(&lb, k.lang))]; listed {
+			g.listed, head, from = true, "und", int(g.lang.end)
+			k.core = head + g.raw[from:g.coreEnd]
+		}
 	}
 	if g.script.end != 0 {
 		k.core = head + g.raw[from:int(g.script.at)-1] + g.raw[int(g.script.end):g.coreEnd]
 		k.script = g.raw[g.script.at:g.script.end]
 	}
 	return k
+}
+
+// coreName is the core a refusal names: as the input writes it where the core
+// holds und in place of one of newLanguages.
+func (g *tagScan) coreName(k kept) string {
+	if g.listed {
+		return g.raw[g.lang.at:g.coreEnd]
+	}
+	return k.core
 }
 
 // pretokenize runs the byte scan, the grandfathered match and the grammar
@@ -820,16 +837,20 @@ func (r refusal) err(raw string) error {
 	return fmt.Errorf("langtag: MustParse(%q): %s", raw, r.describe(raw))
 }
 
-// canonScript returns the stated script as x/text spells it, with CLDR's
-// script alias applied (Qaai is Zinh), or a refusal when x/text's copy of
-// the registry does not know it. The script is checked on its own because
-// no tag carrying it reaches x/text.
+// canonScript returns the stated script in title case, with CLDR's script
+// alias applied (Qaai is Zinh), or a refusal when neither newScripts nor
+// x/text's copy of the registry holds it. The script is checked on its own
+// because no tag carrying it reaches x/text.
 func canonScript(stated string) (string, refusal) {
-	sc, err := language.ParseScript(stated)
-	if err != nil {
-		return "", refusal{why: reasonXTextScript, name: stated, xerr: err}
+	var lb [8]byte
+	s, listed := newScripts[string(lowerInto(&lb, stated))]
+	if !listed {
+		sc, err := language.ParseScript(stated)
+		if err != nil {
+			return "", refusal{why: reasonXTextScript, name: stated, xerr: err}
+		}
+		s = sc.String()
 	}
-	s := sc.String()
 	if alias, found := scriptAliases[s]; found {
 		return alias, refusal{}
 	}
@@ -838,46 +859,45 @@ func canonScript(stated string) (string, refusal) {
 
 // identity runs the variant prefix check, the variants' CLDR aliases and
 // the sign-language region on x/text's canonical core and the stated script.
-func (g *tagScan) identity(base language.Base, name, script string, region language.Region) (language.Base, language.Region, refusal) {
+func (g *tagScan) identity(lang primary, script string, region language.Region) (primary, language.Region, refusal) {
 	if g.nv > 0 {
 		var r refusal
-		if base, region, r = g.variantIdentity(base, name, script, region); !r.ok() {
-			return base, region, r
+		if lang, region, r = g.variantIdentity(lang, script, region); !r.ok() {
+			return lang, region, r
 		}
-		name = base.String()
 	}
-	if name == signLanguages && region != (language.Region{}) {
+	if lang.name == signLanguages && region != (language.Region{}) {
 		if sign, found := sgnRegions[region.String()]; found {
 			// The region named the sign language (the registry's redundant
 			// sgn-XX Preferred-Value), so it is not kept beside it.
-			base, region = language.MustParseBase(sign), language.Region{}
+			lang, region = primaryOf(sign), language.Region{}
 		}
 	}
-	return base, region, refusal{}
+	return lang, region, refusal{}
 }
 
 // variantIdentity checks the variants' prefixes and applies their aliases.
 // A region the input states wins over a region alias, which then only drops
 // its variant. A sign-language region is read as its language first, so
 // sgn-US-blasl meets blasl's ase.
-func (g *tagScan) variantIdentity(base language.Base, name, script string, region language.Region) (language.Base, language.Region, refusal) {
+func (g *tagScan) variantIdentity(lang primary, script string, region language.Region) (primary, language.Region, refusal) {
 	var regionS string
 	if region != (language.Region{}) {
 		regionS = region.String()
 	}
-	prefixName, prefixRegion := name, regionS
-	if sign, found := sgnRegions[regionS]; found && name == signLanguages {
+	prefixName, prefixRegion := lang.name, regionS
+	if sign, found := sgnRegions[regionS]; found && lang.name == signLanguages {
 		prefixName, prefixRegion = sign, ""
 	}
 	if r := g.checkPrefixes(prefixName, script, prefixRegion); !r.ok() {
-		return base, region, r
+		return lang, region, r
 	}
-	lang, aliasRegion := g.variantAlias(name)
-	if lang != "" {
-		base = language.MustParseBase(lang)
+	aliasLang, aliasRegion := g.variantAlias(lang.name)
+	if aliasLang != "" {
+		lang = primaryOf(aliasLang)
 	}
 	if aliasRegion != "" && !g.statedRegion {
 		region = language.MustParseRegion(aliasRegion)
 	}
-	return base, region, refusal{}
+	return lang, region, refusal{}
 }

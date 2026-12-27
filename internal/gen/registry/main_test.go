@@ -358,3 +358,56 @@ func TestRunRefusesWrongDigest(t *testing.T) {
 		t.Errorf("run wrote %s though it refused (stat: %v)", tableFile, err)
 	}
 }
+
+// newRow is a registry record entered on the day added.
+func newRow(typ, subtag, added, fields string) string {
+	return "Type: " + typ + "\nSubtag: " + subtag + "\nDescription: x\nAdded: " + added + "\n" + fields + "%%\n"
+}
+
+func TestNewLanguagesAndScripts(t *testing.T) {
+	t.Parallel()
+	extra := newRow("language", "ccp", "2023-10-15", "") + newRow("language", "hnm", "2023-10-16", "") + newRow("language", "cls", "2024-03-04", "") +
+		newRow("language", "bih", "2026-06-14", "") + newRow("language", "bh", "2005-10-16", "Deprecated: 2026-06-14\nPreferred-Value: bih\n") +
+		newRow("language", "abc", "2009-07-29", "Deprecated: 2026-06-14\nPreferred-Value: hnm\n") +
+		newRow("script", "Zzyy", "2023-10-15", "") + newRow("script", "Tutg", "2025-01-02", "") + newRow("script", "Seal", "2023-10-16", "") +
+		newRow("language", "tvg", "2024-03-04", "Deprecated: 2027-01-15\nPreferred-Value: hnm\n") + newRow("region", "QQ", "2025-01-02", "")
+	meta := metaDoc(langAliasRows + `<languageAlias type="cls" replacement="sa" reason="macrolanguage"/><languageAlias type="tvg" replacement="hnm" reason="deprecated"/><scriptAlias type="Qaai" replacement="Zinh" reason="deprecated"/>`)
+	got, err := build(registryFixture(extra), []byte(meta))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// x/text reads bih as bh, so preferredLanguages alone names it.
+	if want := []newLanguage{{"cls", "sa"}, {"hnm", "hnm"}, {"tvg", "tvg"}}; !slices.Equal(got.languages, want) {
+		t.Errorf("languages = %v, want %v", got.languages, want)
+	}
+	if want := []string{"Seal", "Tutg"}; !slices.Equal(got.newScripts, want) {
+		t.Errorf("newScripts = %v, want %v", got.newScripts, want)
+	}
+	if got.preferred["abc"] != "hnm" || got.preferred["tvg"] != "hnm" || got.preferred["bh"] != "bih" {
+		t.Errorf("preferred = %v, want abc and tvg to hnm, a new language, and bh to bih", got.preferred)
+	}
+	src, err := render(got, nil, nil, cldr.Pinned())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []string{"\t\"cls\": {own: \"cls\", macro: \"sa\"},\n", "\t\"seal\": \"Seal\",\n"} {
+		if !strings.Contains(string(src), row) {
+			t.Errorf("the table lacks the row %q", row)
+		}
+	}
+}
+
+// TestNewLanguageWithAnotherAliasIsRefused: CLDR would give the language another
+// name, which newLanguages has no column for.
+func TestNewLanguageWithAnotherAliasIsRefused(t *testing.T) {
+	t.Parallel()
+	for name, alias := range map[string]string{
+		"another reason":   `<languageAlias type="hnm" replacement="nan" reason="deprecated"/>`,
+		"more than a name": `<languageAlias type="hnm" replacement="zh_Hans" reason="macrolanguage"/>`,
+	} {
+		_, err := build(registryFixture(newRow("language", "hnm", "2024-03-04", "")), []byte(metaDoc(langAliasRows+alias+`<scriptAlias type="Qaai" replacement="Zinh" reason="deprecated"/>`)))
+		if err == nil || !strings.Contains(err.Error(), `new language "hnm"`) {
+			t.Errorf("%s: build = %v, want a refusal naming hnm", name, err)
+		}
+	}
+}

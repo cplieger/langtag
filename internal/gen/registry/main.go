@@ -34,8 +34,16 @@ const (
 	prefixFile = "testdata/variant-prefixes.txt"
 )
 
-// languageType is the Type of a registry language record.
-const languageType = "language"
+// The Type of a registry language and script record.
+const (
+	languageType = "language"
+	scriptType   = "script"
+)
+
+// addedSince is the Added date from which a language or script is listed for the
+// parser. x/text v0.45.0's copy of the registry holds every one entered before it.
+// A fixed date keeps a row in the list once x/text learns it too.
+const addedSince = "2023-10-16"
 
 // RFC 5646 §2.1 fixes both grandfathered lists.
 const (
@@ -104,6 +112,12 @@ type regularRow struct {
 	tag, language, source string
 }
 
+// newLanguage is one language entered since addedSince and the macrolanguage
+// CLDR folds it into, itself without one.
+type newLanguage struct {
+	own, macro string
+}
+
 // rawPrefix is one registry Prefix field of a variant, lowercased and
 // unrewritten.
 type rawPrefix struct {
@@ -121,6 +135,8 @@ type tables struct {
 	scripts     map[string]string
 	preferred   map[string]string
 	fileDate    string
+	languages   []newLanguage
+	newScripts  []string
 	irregular   []string
 	regular     []regularRow
 	tails       []string
@@ -157,17 +173,67 @@ func build(reg, meta []byte) (*tables, error) {
 	if t.scripts, err = scriptAliases(md.Scripts); err != nil {
 		return nil, err
 	}
-	if t.preferred, err = preferredLanguages(recs); err != nil {
+	if t.languages, err = newLanguages(recs, md.Aliases); err != nil {
+		return nil, err
+	}
+	t.newScripts = newScripts(recs)
+	if t.preferred, err = preferredLanguages(recs, t.languages); err != nil {
 		return nil, err
 	}
 	return t, nil
 }
 
+// newLanguages returns the languages entered since addedSince. It leaves out one
+// x/text reads as another code: bih, which it knows as bh. It refuses one CLDR
+// replaces for another reason than a macrolanguage, unless the registry replaces
+// it too, which preferredLanguages answers.
+func newLanguages(recs []iana.Record, aliases []languageAlias) ([]newLanguage, error) {
+	alias := map[string]languageAlias{}
+	for _, a := range aliases {
+		alias[a.Type] = a
+	}
+	var out []newLanguage
+	for _, r := range recs {
+		if r.One("Type") != languageType || r.One("Added") < addedSince {
+			continue
+		}
+		sub := strings.ToLower(r.One("Subtag"))
+		if b, err := language.ParseBase(sub); err == nil && b.String() != sub {
+			continue
+		}
+		n := newLanguage{own: sub, macro: sub}
+		if a, found := alias[sub]; found && r.One("Preferred-Value") == "" {
+			if a.Reason != "macrolanguage" || !isBareLanguage(a.Replacement) {
+				return nil, fmt.Errorf("new language %q has the CLDR alias %q (%s), want a macrolanguage", sub, a.Replacement, a.Reason)
+			}
+			n.macro = a.Replacement
+		}
+		out = append(out, n)
+	}
+	slices.SortFunc(out, func(a, b newLanguage) int { return cmp.Compare(a.own, b.own) })
+	return out, nil
+}
+
+// newScripts returns the scripts entered since addedSince, in title case.
+func newScripts(recs []iana.Record) []string {
+	var out []string
+	for _, r := range recs {
+		if r.One("Type") == scriptType && r.One("Added") >= addedSince {
+			out = append(out, r.One("Subtag"))
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // preferredLanguages refuses a Preferred-Value the registry deprecates too,
-// which RFC 5646 §3.1.7 never chains, one x/text does not know, and one x/text
-// spells as a code no row maps back to it, since Parse writes the canonical
-// subtag from this table (bh to bih).
-func preferredLanguages(recs []iana.Record) (map[string]string, error) {
+// which RFC 5646 §3.1.7 never chains, one neither x/text nor listed knows, and
+// one x/text spells as a code no row maps back to it, since Parse writes the
+// canonical subtag from this table (bh to bih).
+func preferredLanguages(recs []iana.Record, listed []newLanguage) (map[string]string, error) {
+	isListed := func(sub string) bool {
+		return slices.ContainsFunc(listed, func(n newLanguage) bool { return n.own == sub })
+	}
 	deprecated := deprecatedLanguages(recs)
 	out := map[string]string{}
 	for _, r := range recs {
@@ -179,13 +245,13 @@ func preferredLanguages(recs []iana.Record) (map[string]string, error) {
 		if deprecated[pv] {
 			return nil, fmt.Errorf("language %q prefers %q, which the registry deprecates too", sub, pv)
 		}
-		if _, err := language.ParseBase(pv); err != nil {
+		if _, err := language.ParseBase(pv); err != nil && !isListed(pv) {
 			return nil, fmt.Errorf("language %q prefers %q, which x/text does not know", sub, pv)
 		}
 		out[sub] = pv
 	}
 	for sub, pv := range out {
-		if b, _ := language.ParseBase(pv); b.String() != pv && out[b.String()] != pv {
+		if b, _ := language.ParseBase(pv); b.String() != pv && out[b.String()] != pv && !isListed(pv) {
 			return nil, fmt.Errorf("language %q prefers %q, which x/text spells %q", sub, pv, b)
 		}
 	}
@@ -605,6 +671,18 @@ func render(t *tables, reg, meta []byte, p cldr.Pin) ([]byte, error) {
 	writeStringMap(&b, "scriptAliases", t.scripts)
 	b.WriteString("// preferredLanguages maps each language subtag the registry deprecates\n// with a Preferred-Value to that value.\n")
 	writeStringMap(&b, "preferredLanguages", t.preferred)
+	fmt.Fprintf(&b, "// newLanguages are the languages the registry has entered since %s, apart\n// from one x/text reads as another code (bih as bh), each with its macrolanguage\n// in CLDR, itself without one.\n", addedSince)
+	b.WriteString("var newLanguages = map[string]newLanguage{\n")
+	for _, n := range t.languages {
+		fmt.Fprintf(&b, "%q: {own: %q, macro: %q},\n", n.own, n.own, n.macro)
+	}
+	b.WriteString("}\n\n")
+	fmt.Fprintf(&b, "// newScripts are the scripts the registry has entered since %s, keyed in\n// lower case.\n", addedSince)
+	b.WriteString("var newScripts = map[string]string{\n")
+	for _, s := range t.newScripts {
+		fmt.Fprintf(&b, "%q: %q,\n", strings.ToLower(s), s)
+	}
+	b.WriteString("}\n")
 	return format.Source(b.Bytes())
 }
 

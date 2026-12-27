@@ -55,7 +55,8 @@ var nonLanguages = map[string]struct{}{
 // change the language (hy-arevmda is hyw), then builds the key. ok is false,
 // with the zero Tag, over 255 bytes, on RFC 5646 §2.1 grammar errors, for
 // und, zxx, mul, mis, qaa to qtz, and a language, script or region subtag
-// x/text's copy of the IANA registry does not know. Case folding is ASCII.
+// neither x/text nor the pinned registry's newer rows know. Case folding is
+// ASCII.
 func Parse(raw string) (Tag, bool) {
 	t, r := parse(raw)
 	return t, r.ok()
@@ -77,13 +78,13 @@ func parse(raw string) (Tag, refusal) {
 	}
 	t, err := language.Parse(k.core)
 	if err != nil {
-		return Tag{}, refusal{why: reasonXText, name: k.core, xerr: err}
+		return Tag{}, refusal{why: reasonXText, name: g.coreName(k), xerr: err}
 	}
 	// Raw reports the subtags as written. Base would instead infer a language
 	// for a placeholder tag: language.Parse("und").Base() answers "en", which
 	// would silently turn an untagged track into English.
 	rawBase, aliasScript, rawRegion := t.Raw()
-	rawBase, rawRegion = g.registry(k.lang, rawBase, rawRegion)
+	lang, rawRegion := g.registry(k.lang, rawBase, rawRegion)
 	// The core carries no stated script, so x/text supplies one only through
 	// a language alias (sh gives sr-Latn); a stated script wins. x/text
 	// reports an absent subtag as the zero value, whose String is a real code
@@ -97,18 +98,17 @@ func parse(raw string) (Tag, refusal) {
 			return Tag{}, r
 		}
 	}
-	base := rawBase.String()
-	if _, bad := nonLanguages[base]; bad {
-		name := base
+	if _, bad := nonLanguages[lang.name]; bad {
+		name := lang.name
 		if g.irregular != "" {
 			name = g.irregular
 		}
 		return Tag{}, refusal{why: reasonNoLanguage, name: name}
 	}
-	if isPrivateUse(base) {
+	if isPrivateUse(lang.name) {
 		return Tag{}, refusal{why: reasonPrivateLanguage}
 	}
-	if rawBase, rawRegion, r = g.identity(rawBase, base, script, rawRegion); !r.ok() {
+	if lang, rawRegion, r = g.identity(lang, script, rawRegion); !r.ok() {
 		return Tag{}, r
 	}
 	region := ""
@@ -120,7 +120,7 @@ func parse(raw string) (Tag, refusal) {
 	// the language only through an identity alias, already applied, and the
 	// key must survive a round trip (a fuzz run found
 	// Parse("AA-u-0A-0A-u-00-00") re-parsing to something shorter).
-	own, macroBase := subtags(rawBase)
+	own, macroBase := lang.subtags()
 	out := Tag{macroBase: macroBase}
 	out.canon, out.scriptAt, out.regionAt = canonical(own, script, region)
 	// An unstated script is read from the pinned table, never from x/text's
@@ -133,25 +133,52 @@ func parse(raw string) (Tag, refusal) {
 	return out, refusal{}
 }
 
+// primary is the language of a tag parse works on: its subtag, and x/text's
+// value for it, the zero Base for one of newLanguages.
+type primary struct {
+	name string
+	base language.Base
+}
+
+// newLanguage is a row of newLanguages (registrytable.go).
+type newLanguage struct{ own, macro string }
+
+// primaryOf returns the language a generated table names.
+func primaryOf(name string) primary {
+	if n, listed := newLanguages[name]; listed {
+		return primary{name: n.own}
+	}
+	base := language.MustParseBase(name)
+	return primary{name: base.String(), base: base}
+}
+
 // registry applies the pinned registry before x/text's older alias data: a
 // language it deprecates with a Preferred-Value, lang as the input names it,
-// is that value, and no region the input does not state is kept (x/text
-// reads mo as ro-MD, the registry ro).
-func (g *tagScan) registry(lang string, base language.Base, region language.Region) (language.Base, language.Region) {
-	var lb [8]byte
-	if pref, found := preferredLanguages[string(lowerInto(&lb, lang))]; found {
-		base = language.MustParseBase(pref)
-	}
+// is that value, one of newLanguages is itself, and no region the input does
+// not state is kept (x/text reads mo as ro-MD, the registry ro).
+func (g *tagScan) registry(lang string, base language.Base, region language.Region) (primary, language.Region) {
 	if g.irregular == "" && !g.statedRegion {
 		region = language.Region{}
 	}
-	return base, region
+	var lb [8]byte
+	sub := lowerInto(&lb, lang)
+	if pref, found := preferredLanguages[string(sub)]; found {
+		return primaryOf(pref), region
+	}
+	if n, listed := newLanguages[string(sub)]; listed {
+		return primary{name: n.own}, region
+	}
+	return primary{name: base.String(), base: base}, region
 }
 
-// subtags returns base's own subtag as the registry spells it (x/text writes
-// bih as bh, which the registry deprecates for bih) and its macrolanguage.
-func subtags(base language.Base) (own, macro string) {
-	own, macro = multiscript.Subtags(base)
+// subtags returns the language's own subtag as the registry spells it (x/text
+// writes bih as bh, which the registry deprecates for bih) and its
+// macrolanguage.
+func (p primary) subtags() (own, macro string) {
+	if p.base == (language.Base{}) {
+		return p.name, newLanguages[p.name].macro
+	}
+	own, macro = multiscript.Subtags(p.base)
 	if pref, found := preferredLanguages[own]; found {
 		own = pref
 	}
@@ -264,17 +291,12 @@ func (t Tag) StatedScript() string {
 // out: en-Latn for en, zh-Hant-TW for zh-TW. Use it for a stored key whose
 // meaning must not move when a later CLDR release gives the language another
 // likely script. A tag that states a script comes back unchanged, and so does
-// one whose script is unknown ("Zzzz") or is one [Parse] does not read.
+// one whose script is unknown ("Zzzz").
 //
 // The result is another tag, so match with t itself: sr covers sr-Latn, and
 // sr-Cyrl does not.
 func (t Tag) WithResolvedScript() Tag {
 	if t.IsZero() || t.scriptAt != 0 || t.script == unknownScript {
-		return t
-	}
-	// CLDR names scripts newer than x/text's list (och is Seal), and a key
-	// stating one would not parse again.
-	if _, r := canonScript(t.script); !r.ok() {
 		return t
 	}
 	t.canon, t.scriptAt, t.regionAt = canonical(t.LanguageSubtag(), t.script, t.Region())

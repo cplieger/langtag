@@ -529,7 +529,10 @@ func TestISO3MatchesXText(t *testing.T) {
 		}
 		checked++
 		own := tag.LanguageSubtag()
-		want := language.MustParseBase(own).ISO3()
+		want := own // what ISO 639-3 calls a language x/text does not know yet
+		if base, err := language.ParseBase(own); err == nil {
+			want = base.ISO3()
+		}
 		if got := tag.ISO3(); got != want {
 			t.Errorf("Parse(%q).ISO3() = %q, want x/text's %q for %q", raw, got, want, own)
 		}
@@ -572,7 +575,7 @@ func TestWithResolvedScript(t *testing.T) {
 	t.Parallel()
 	for raw, want := range map[string]string{
 		"en": "en-Latn", "zh-TW": "zh-Hant-TW", "zh-MY": "zh-Hans-MY", "sr": "sr-Cyrl", "sr-ME": "sr-Latn-ME",
-		"sr-Latn-RS": "sr-Latn-RS", "zh-Zzzz": "zh-Zzzz", "och": "och", "cnr": "cnr", "cnr-ME": "cnr-ME", "": "",
+		"sr-Latn-RS": "sr-Latn-RS", "zh-Zzzz": "zh-Zzzz", "och": "och-Seal", "xsd": "xsd-Sidt", "cnr": "cnr", "cnr-ME": "cnr-ME", "": "",
 	} {
 		tag, _ := langtag.Parse(raw)
 		if got := tag.WithResolvedScript().String(); got != want {
