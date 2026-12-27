@@ -118,6 +118,33 @@ func TestMalformedFallbacksAreDropped(t *testing.T) {
 	}
 }
 
+// TestValidateFallbacksNamesAnUnreachableSide checks that an entry whose side is not
+// what Tag.Language returns is reported with that side, and that WithFallbacks does not
+// read it as an entry for the wider language.
+func TestValidateFallbacksNamesAnUnreachableSide(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ want, have, err string }{
+		"another code for the wanted language": {"nob", "sv", `fallback 0 ("nob" -> "sv"): Want never matches: Tag.Language returns "no" for it`},
+		"a script on the wanted side":          {"zh-Hant", "en", `fallback 0 ("zh-Hant" -> "en"): Want never matches: Tag.Language returns "zh" for it`},
+		"upper case on the offered side":       {"ta", "EN", `fallback 0 ("ta" -> "EN"): Have never matches: Tag.Language returns "en" for it`},
+		"no language on the offered side":      {"ta", "und", `fallback 0 ("ta" -> "und"): Have names no language`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			table := []langtag.Fallback{{Want: tc.want, Have: tc.have, Kind: langtag.SharedLiteracy, Reason: "a test entry"}}
+			errs := langtag.ValidateFallbacks(table)
+			if len(errs) != 1 || errs[0].Error() != tc.err {
+				t.Errorf("ValidateFallbacks = %v, want [%s]", errs, tc.err)
+			}
+			want, _ := langtag.Parse(tc.want)
+			have, _ := langtag.Parse(tc.have)
+			if got := langtag.WithFallbacks(table).Prefer(want).Compare(have); got != langtag.TierNone {
+				t.Errorf("WithFallbacks applies the entry: Compare = %v, want %v", got, langtag.TierNone)
+			}
+		})
+	}
+}
+
 func TestValidateFallbacksAcceptsTheBuiltInTable(t *testing.T) {
 	t.Parallel()
 	if errs := langtag.ValidateFallbacks(langtag.Fallbacks()); errs != nil {

@@ -25,7 +25,8 @@ type entry struct{ code, name string }
 // the ISO 639-2 English name, else a sign language's registry Description,
 // else the name of a code Parse canonicalizes to the subtag; ok is false when
 // none names it or t is zero. A script or region CLDR en does not name is
-// written as its code.
+// written as its code. Brackets inside such a name become square ones, as
+// UTS #35's nestedBracketReplacement asks: "English (Myanmar [Burma])".
 func English(t langtag.Tag) (name string, ok bool) {
 	if t.IsZero() {
 		return "", false
@@ -49,6 +50,7 @@ func English(t langtag.Tag) (name string, ok bool) {
 	if detail == "" {
 		return language, true
 	}
+	detail = strings.NewReplacer("(", "[", ")", "]").Replace(detail)
 	return compose(localePattern, language, detail), true
 }
 

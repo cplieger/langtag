@@ -35,9 +35,10 @@ func Default() *Comparer { return defaultComparer }
 // cross-language table; nil or empty disables both cross-language tiers.
 // Entries name languages as [Tag.Language] reports them ("no", not "nb").
 // A malformed entry is dropped, so a mistake removes a substitution instead
-// of licensing one: no language on a side, one language on both, or an unset
-// or unknown Kind. An entry's Kind decides its direction: an [Intelligible]
-// entry also applies from Have to Want, a [SharedLiteracy] entry does not.
+// of licensing one: no language on a side, one language on both, a side that is
+// not what [Tag.Language] returns, or an unset or unknown Kind. An entry's Kind
+// decides its direction: an [Intelligible] entry also applies from Have to Want,
+// a [SharedLiteracy] entry does not.
 // [ValidateFallbacks] reports which entries were dropped and why. Two entries
 // for one ordered pair keep the farther tier, and the earlier entry's reason on
 // a tie.
@@ -135,6 +136,22 @@ func fallbackError(e Fallback) string {
 		return "Kind must be set"
 	case e.Kind != Intelligible && e.Kind != SharedLiteracy:
 		return "unknown Kind"
+	}
+	if msg := keyError("Want", e.Want); msg != "" {
+		return msg
+	}
+	return keyError("Have", e.Have)
+}
+
+// keyError returns why key, the side of an entry called side, never equals a
+// [Tag.Language], which entries are looked up by, or the empty string when it can.
+func keyError(side, key string) string {
+	t, ok := Parse(key)
+	switch {
+	case !ok:
+		return side + " names no language"
+	case t.Language() != key:
+		return fmt.Sprintf("%s never matches: Tag.Language returns %q for it", side, t.Language())
 	default:
 		return ""
 	}

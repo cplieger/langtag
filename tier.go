@@ -1,5 +1,7 @@
 package langtag
 
+import "strings"
+
 // Tier is how far an available language sits from the one that was wanted; a
 // caller picks the widest tier it accepts as a floor.
 //
@@ -89,10 +91,11 @@ func (t Tier) String() string {
 }
 
 // ParseTier maps a configuration string onto a Tier. It accepts the spellings
-// String produces, in any letter case, plus the underscore form so that an
-// operator who writes same_language is not punished for it. ok is false for
-// anything else, and for "none", which is not a usable floor: a floor of
-// TierNone would accept every language as a substitute for every other.
+// String produces, in any letter case and with spaces or tabs around them, plus
+// the underscore form so that an operator who writes same_language is not
+// punished for it. ok is false for anything else, and for "none", which is not a
+// usable floor: a floor of TierNone would accept every language as a substitute
+// for every other.
 func ParseTier(s string) (Tier, bool) {
 	switch normalizeTierName(s) {
 	case "identical":
@@ -112,20 +115,17 @@ func ParseTier(s string) (Tier, bool) {
 	}
 }
 
-// normalizeTierName lowercases ASCII, folds '_' to '-' and drops spaces and
-// tabs. The fold is ASCII-only, like the tag parser's gate: strings.ToLower
+// normalizeTierName lowercases ASCII, folds '_' to '-' and drops spaces and tabs at
+// both ends. The fold is ASCII-only, like the tag parser's gate: strings.ToLower
 // maps U+0130 onto "i" and strings.EqualFold matches U+017F against "s", so a
 // Unicode fold would accept impersonating spellings, which fail closed here.
 func normalizeTierName(s string) string {
-	out := make([]byte, 0, len(s))
-	for i := range len(s) {
-		switch c := s[i]; c {
-		case '_':
-			out = append(out, '-')
-		case ' ', '\t':
-			// Drop surrounding and internal whitespace rather than failing on it.
-		default:
-			out = append(out, lowerByte(c))
+	out := []byte(strings.Trim(s, " \t"))
+	for i, c := range out {
+		if c == '_' {
+			out[i] = '-'
+		} else {
+			out[i] = lowerByte(c)
 		}
 	}
 	return string(out)
