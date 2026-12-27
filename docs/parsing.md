@@ -42,7 +42,7 @@ Only the dominant variety folds. `nob` folds onto `no` and `cmn` onto `zh`, whil
 
 `Tag.StatedScript` and `Tag.Region` report the script and region subtags the canonical form states, and the empty string when it states none. `Tag.MultiScript` reports whether CLDR writes the language in a script that varies by region, as it does for Chinese, Serbian and Kurdish.
 
-`Tag.ISO3` reports the ISO 639-3 code of the tag's own language subtag, before macrolanguage folding: `fra` for `fr-CA`, `nob` for `nb` and `nor` for `no`. Use it for an API that keys on three-letter codes. ISO 639-3 lists no groups of languages, so the code of a group, such as `ber`, comes back as it is. `Tag.ISO1` reports the same subtag when it has two letters, `fr` for `fr-CA` and `fra`. `Parse` writes a language that has an ISO 639-1 code in that code, so use `ISO1` for an API that keys on two-letter codes. Both are empty for the zero `Tag`, and `ISO1` is empty for a three-letter subtag, such as `cmn` or `yue`.
+`Tag.ISO3` reports the ISO 639-3 code of the tag's own language subtag, before macrolanguage folding: `fra` for `fr-CA`, `nob` for `nb` and `nor` for `no`. Use it for an API that keys on three-letter codes. An ISO 639-2 collection code, such as `ber` for the Berber languages, has no ISO 639-3 code and comes back as it is. `Tag.ISO1` reports the same subtag when it has two letters, `fr` for `fr-CA` and `fra`. `Parse` writes a language that has an ISO 639-1 code in that code, so use `ISO1` for an API that keys on two-letter codes. Both are empty for the zero `Tag`, and `ISO1` is empty for a three-letter subtag, such as `cmn` or `yue`.
 
 ## Grammar
 

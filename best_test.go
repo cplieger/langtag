@@ -109,9 +109,6 @@ func TestBest(t *testing.T) {
 	}
 }
 
-// TestBestSkipsUnparsedCandidates covers the realistic case of an episode
-// carrying a track Plex could not label. It must never be chosen, and it must
-// not prevent a real candidate from being found.
 // TestBestReleasesReplacedCandidates checks that a candidate a closer one replaced
 // is not kept alive by the array behind the result.
 func TestBestReleasesReplacedCandidates(t *testing.T) {
@@ -128,6 +125,9 @@ func TestBestReleasesReplacedCandidates(t *testing.T) {
 	}
 }
 
+// TestBestSkipsUnparsedCandidates covers the realistic case of an episode
+// carrying a track Plex could not label. It must never be chosen, and it must
+// not prevent a real candidate from being found.
 func TestBestSkipsUnparsedCandidates(t *testing.T) {
 	t.Parallel()
 	candidates := []track{

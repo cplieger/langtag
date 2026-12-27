@@ -268,9 +268,9 @@ func (t Tag) Region() string {
 func (t Tag) MultiScript() bool { return t.multiScript }
 
 // ISO3 returns the ISO 639-3 code of the tag's own language subtag, before
-// macrolanguage folding: "fra" for fr-CA, "nob" for nb, "nor" for no. A code for
-// a group of languages, which ISO 639-3 does not list, comes back as it is: "ber"
-// for ber. ISO3 is "" for the zero Tag.
+// macrolanguage folding: "fra" for fr-CA, "nob" for nb, "nor" for no. An ISO 639-2
+// collection code, such as ber, has no ISO 639-3 code and comes back as it is. ISO3
+// is "" for the zero Tag.
 func (t Tag) ISO3() string {
 	own, _, _ := strings.Cut(t.canon, "-")
 	if len(own) == 3 {

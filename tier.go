@@ -5,12 +5,9 @@ package langtag
 //
 // The order ranks kinds of claim, narrowest to widest, not reading effort:
 // [TierOtherScript], CLDR's generic 50, is farther to read than the curated
-// pairs above it. Tiers 0 through 3 follow from standards data.
-// [TierIntelligible] and [TierSharedLiteracy] are curated, and the second
-// licenses a different language entirely, so it needs its own opt-in.
-//
-// Store a tier as the name [Tier.String] returns. The names are stable, while a
-// new major version can add a tier and so shift the numbers.
+// pairs above it. Tiers 0 through 3 follow from standards data, and the next two
+// are curated. Store a floor by its [Tier.String] name: a new major version can
+// shift the numbers.
 type Tier uint8
 
 const (

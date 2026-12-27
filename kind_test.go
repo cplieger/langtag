@@ -229,8 +229,8 @@ func TestFallbackEntriesCarryProvenance(t *testing.T) {
 	}
 }
 
-// TestFallbackTablePage compares the table of docs/fallback-table.md with the shipped
-// one, row by row.
+// TestFallbackTablePage compares the pairs and kinds docs/fallback-table.md lists with
+// the shipped table.
 func TestFallbackTablePage(t *testing.T) {
 	t.Parallel()
 	page, err := os.ReadFile("docs/fallback-table.md")
@@ -239,12 +239,15 @@ func TestFallbackTablePage(t *testing.T) {
 	}
 	var got, want []string
 	for line := range strings.Lines(string(page)) {
-		if cells := strings.Split(line, " | "); strings.HasPrefix(line, "| `") && len(cells) == 4 {
-			got = append(got, strings.Join(cells[:3], " | "))
+		cells := strings.Split(strings.TrimSpace(line), "|")
+		if len(cells) != 6 || !strings.Contains(cells[1], "`") {
+			continue
 		}
+		got = append(got, fmt.Sprintf("%s to %s, %s",
+			strings.Trim(cells[1], " `"), strings.Trim(cells[2], " `"), strings.TrimSpace(cells[3])))
 	}
 	for _, f := range langtag.Fallbacks() {
-		want = append(want, fmt.Sprintf("| `%s` | `%s` | %s", f.Want, f.Have, f.Kind))
+		want = append(want, fmt.Sprintf("%s to %s, %s", f.Want, f.Have, f.Kind))
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the page lists\n%s\nand Fallbacks returns\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

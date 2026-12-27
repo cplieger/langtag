@@ -102,7 +102,7 @@ For audio, stop at `TierOtherScript` or closer, because the table tiers are clai
 
 ## Unsupported by design
 
-- Readers of some languages are also literate in another, as Catalan readers are in Spanish. langtag offers such a substitute only at `TierSharedLiteracy` and ships Catalan to Spanish as its one entry. To let English stand in for Tamil, add that entry with `WithFallbacks`.
+- Readers of some languages are also literate in another, as Catalan readers are in Spanish. langtag offers such a substitute only at `TierSharedLiteracy` and ships Catalan to Spanish as its one entry. To let English stand in for Tamil, append that entry to `Fallbacks()` and pass the result to `WithFallbacks`, which replaces the whole table.
 - It cannot tell an audio track from a subtitle track. You pick the floor for each.
 - It has no collation, formatting, content negotiation, `Accept-Language` parsing or numeric distance between tiers.
 - It ships English names only, in the `names` package. For names in other languages, import [`x/text/language/display`](https://pkg.go.dev/golang.org/x/text/language/display), which adds about 2.5 MB to a binary. Keep the langtag string as the stored key and do not convert it back with `language.Make` or `language.Parse`. Both lose a script whose id is above 255, so `sv-Zmth` reaches the display package as Swahili, with no error from `language.Parse`. Pass the primary subtag of the langtag string, `StatedScript()` and `Region()` to it separately. The cause is upstream, tracked as [golang/go#83581](https://github.com/golang/go/issues/83581).
