@@ -2,6 +2,8 @@
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/cplieger/langtag/v3.svg)](https://pkg.go.dev/github.com/cplieger/langtag/v3) [![Go version](https://img.shields.io/github/go-mod/go-version/cplieger/langtag)](https://github.com/cplieger/langtag/blob/main/go.mod) [![Mutation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/langtag/badges/mutation.json)](https://github.com/cplieger/langtag/issues?q=label%3Agremlins-tracker)
 
+This README may describe changes that are not released yet. For the newest stable release, follow the [README on the `main` branch](https://github.com/cplieger/langtag/blob/main/README.md).
+
 langtag matches a viewer's language choice to subtitle and audio tracks tagged in ISO 639 or BCP 47, and grades how close each substitute is.
 
 A viewer picks a subtitle tagged `nob`, and the next episode carries only `nor`. String equality finds no match, though both name Norwegian. langtag replaces that check and the code tables you would keep by hand. It depends only on [`golang.org/x/text`](https://pkg.go.dev/golang.org/x/text) and is licensed under Apache-2.0.
