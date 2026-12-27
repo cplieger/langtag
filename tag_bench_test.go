@@ -40,15 +40,17 @@ func TestTagAccessorsAreAllocationFree(t *testing.T) {
 	for name, tag := range tags {
 		t.Run(name, func(t *testing.T) {
 			accessors := map[string]func(){
-				"String":       func() { parseSinkString = tag.String() },
-				"Language":     func() { parseSinkString = tag.Language() },
-				"Script":       func() { parseSinkString = tag.Script() },
-				"StatedScript": func() { parseSinkString = tag.StatedScript() },
-				"Region":       func() { parseSinkString = tag.Region() },
-				"ISO3":         func() { parseSinkString = tag.ISO3() },
-				"ISO1":         func() { parseSinkString = tag.ISO1() },
-				"MultiScript":  func() { parseSinkBool = tag.MultiScript() },
-				"IsZero":       func() { parseSinkBool = tag.IsZero() },
+				"String":         func() { parseSinkString = tag.String() },
+				"Language":       func() { parseSinkString = tag.Language() },
+				"LanguageSubtag": func() { parseSinkString = tag.LanguageSubtag() },
+				"Script":         func() { parseSinkString = tag.Script() },
+				"StatedScript":   func() { parseSinkString = tag.StatedScript() },
+				"Region":         func() { parseSinkString = tag.Region() },
+				"HasKnownRegion": func() { parseSinkBool = tag.HasKnownRegion() },
+				"ISO3":           func() { parseSinkString = tag.ISO3() },
+				"ISO1":           func() { parseSinkString = tag.ISO1() },
+				"MultiScript":    func() { parseSinkBool = tag.MultiScript() },
+				"IsZero":         func() { parseSinkBool = tag.IsZero() },
 			}
 			for method, call := range accessors {
 				if got := testing.AllocsPerRun(100, call); got != 0 {
