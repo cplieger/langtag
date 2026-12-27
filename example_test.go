@@ -20,6 +20,44 @@ func ExampleParse() {
 	// nor  -> tag no  language no
 }
 
+// LanguageSubtag keeps the languages apart that Language folds into one.
+func ExampleTag_LanguageSubtag() {
+	for _, raw := range []string{"nob-NO", "nor", "cmn-Hant", "zh"} {
+		tag := langtag.MustParse(raw)
+		fmt.Printf("%-8s -> %-3s of %s\n", raw, tag.LanguageSubtag(), tag.Language())
+	}
+	// Output:
+	// nob-NO   -> nb  of no
+	// nor      -> no  of no
+	// cmn-Hant -> cmn of zh
+	// zh       -> zh  of zh
+}
+
+// WithResolvedScript writes the likely script out, so that a stored key keeps its
+// meaning.
+func ExampleTag_WithResolvedScript() {
+	for _, raw := range []string{"en", "zh-TW", "sr-Latn-RS", "cnr"} {
+		fmt.Printf("%-10s -> %s\n", raw, langtag.MustParse(raw).WithResolvedScript())
+	}
+	// Output:
+	// en         -> en-Latn
+	// zh-TW      -> zh-Hant-TW
+	// sr-Latn-RS -> sr-Latn-RS
+	// cnr        -> cnr
+}
+
+// HasKnownRegion tells a country from a placeholder.
+func ExampleTag_HasKnownRegion() {
+	for _, raw := range []string{"pt-BR", "es-419", "pt", "pt-ZZ"} {
+		fmt.Printf("%-6s -> %v\n", raw, langtag.MustParse(raw).HasKnownRegion())
+	}
+	// Output:
+	// pt-BR  -> true
+	// es-419 -> true
+	// pt     -> false
+	// pt-ZZ  -> false
+}
+
 // ISO3 names the tag's own language in three letters, for an API keyed on
 // ISO 639-3 codes.
 func ExampleTag_ISO3() {

@@ -2,7 +2,6 @@ package langtag_test
 
 import (
 	"cmp"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -511,35 +510,6 @@ func TestISO3(t *testing.T) {
 	}
 }
 
-// TestISO3MatchesISO6392 reads every two-letter code of the pinned ISO 639-2 list and
-// expects its three-letter code, the terminology one where the list has two. tl is the
-// one exception: Parse reads it as fil, as CLDR does.
-func TestISO3MatchesISO6392(t *testing.T) {
-	t.Parallel()
-	list, err := os.ReadFile("internal/cldr/pinned/ISO-639-2_utf-8.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	checked := 0
-	for line := range strings.Lines(strings.TrimPrefix(string(list), "\ufeff")) {
-		f := strings.Split(strings.TrimSpace(line), "|")
-		if len(f) != 5 || f[2] == "" {
-			continue
-		}
-		want := cmp.Or(f[1], f[0])
-		if f[2] == "tl" {
-			want = "fil"
-		}
-		if got := langtag.MustParse(f[2]).ISO3(); got != want {
-			t.Errorf("Parse(%q).ISO3() = %q, want %q (%s)", f[2], got, want, f[3])
-		}
-		checked++
-	}
-	if checked < 180 {
-		t.Errorf("the list holds %d two-letter codes, want at least 180", checked)
-	}
-}
-
 func TestISO3MatchesXText(t *testing.T) {
 	t.Parallel()
 	codes := make([]string, 0, 26*26*27)
@@ -558,7 +528,7 @@ func TestISO3MatchesXText(t *testing.T) {
 			continue
 		}
 		checked++
-		own, _, _ := strings.Cut(tag.String(), "-")
+		own := tag.LanguageSubtag()
 		want := language.MustParseBase(own).ISO3()
 		if got := tag.ISO3(); got != want {
 			t.Errorf("Parse(%q).ISO3() = %q, want x/text's %q for %q", raw, got, want, own)
@@ -566,6 +536,83 @@ func TestISO3MatchesXText(t *testing.T) {
 	}
 	if checked < 7000 {
 		t.Errorf("checked %d subtags, want every ISO 639 code Parse accepts (over 7,000)", checked)
+	}
+}
+
+// TestLanguageSubtag checks the subtag against what the registry calls the primary
+// language: the first subtag of the canonical form.
+func TestLanguageSubtag(t *testing.T) {
+	t.Parallel()
+	for raw, want := range map[string]string{
+		"nob-NO": "nb", "nb": "nb", "nor": "no", "zh-yue-HK": "yue", "cmn-Hant-TW": "cmn", "kmr-Latn": "kmr", "": "",
+	} {
+		tag, _ := langtag.Parse(raw)
+		if got := tag.LanguageSubtag(); got != want {
+			t.Errorf("Parse(%q).LanguageSubtag() = %q, want %q", raw, got, want)
+		}
+	}
+}
+
+func TestHasKnownRegion(t *testing.T) {
+	t.Parallel()
+	for raw, want := range map[string]bool{
+		"pt-BR": true, "es-419": true, "en-001": true, "sr-Latn-XK": true, "pt-Latn-BR": true,
+		"pt": false, "pt-Latn": false, "pt-ZZ": false, "en-AA": false, "en-XA": false, "": false,
+	} {
+		tag, _ := langtag.Parse(raw)
+		if got := tag.HasKnownRegion(); got != want {
+			t.Errorf("Parse(%q).HasKnownRegion() = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+func TestWithResolvedScript(t *testing.T) {
+	t.Parallel()
+	for raw, want := range map[string]string{
+		"en": "en-Latn", "zh-TW": "zh-Hant-TW", "zh-MY": "zh-Hans-MY", "sr": "sr-Cyrl", "sr-ME": "sr-Latn-ME",
+		"sr-Latn-RS": "sr-Latn-RS", "zh-Zzzz": "zh-Zzzz", "och": "och", "cnr": "cnr", "cnr-ME": "cnr-ME", "": "",
+	} {
+		tag, _ := langtag.Parse(raw)
+		if got := tag.WithResolvedScript().String(); got != want {
+			t.Errorf("Parse(%q).WithResolvedScript() = %q, want %q", raw, got, want)
+		}
+	}
+}
+
+// TestWithResolvedScriptKeepsTheTag checks, for every language of the pinned registry
+// with and without a region, that writing the script out changes nothing but the text:
+// the result is the tag Parse reads from that text, and it is as close as itself.
+func TestWithResolvedScriptKeepsTheTag(t *testing.T) {
+	t.Parallel()
+	registry, err := cldr.ReadCopy(".", cldr.Registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for record := range strings.SplitSeq(string(registry), "\n%%\n") {
+		sub, isLanguage := strings.CutPrefix(record, "Type: language\nSubtag: ")
+		if !isLanguage {
+			continue
+		}
+		sub, _, _ = strings.Cut(sub, "\n")
+		for _, region := range []string{"", "-TW", "-ME", "-419", "-ZZ"} {
+			tag, ok := langtag.Parse(sub + region)
+			if !ok {
+				continue
+			}
+			checked++
+			got := tag.WithResolvedScript()
+			if again, _ := langtag.Parse(got.String()); again != got {
+				t.Errorf("Parse(%q).WithResolvedScript() = %q, which Parse reads as another tag", sub+region, got)
+			}
+			if got.Language() != tag.Language() || got.Script() != tag.Script() || got.Region() != tag.Region() ||
+				got.MultiScript() != tag.MultiScript() || got.WithResolvedScript() != got {
+				t.Errorf("Parse(%q).WithResolvedScript() = %q changes more than the text", sub+region, got)
+			}
+		}
+	}
+	if checked < 8000*5 {
+		t.Errorf("checked %d tags, want every registered language with each region", checked)
 	}
 }
 
@@ -585,18 +632,18 @@ func TestISO1(t *testing.T) {
 	}
 }
 
-// TestISO1MatchesISO6392 holds ISO1 to the alpha-2 column of the pinned ISO
-// 639-2 file: every code in it gives the alpha-2 code of the row listing the
-// subtag Parse reads it as, or "" for a row with none, so an alias is judged
-// by its canonical subtag's row (tl and tgl by fil's).
-func TestISO1MatchesISO6392(t *testing.T) {
+// TestISOCodesMatchISO6392 holds ISO1 and ISO3 to the pinned ISO 639-2 file: every
+// code in it gives the alpha-2 and the alpha-3 code of the row listing the subtag
+// Parse reads it as, the terminology code where a row has two, and "" for a missing
+// alpha-2 code. So an alias is judged by its canonical subtag's row (tl by fil's).
+func TestISOCodesMatchISO6392(t *testing.T) {
 	t.Parallel()
 	b, err := cldr.ReadCopy(".", cldr.ISO6392)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var rows [][]string
-	alpha2 := map[string]string{}
+	listed := map[string][]string{}
 	for line := range strings.Lines(strings.TrimPrefix(string(b), "\ufeff")) {
 		row := strings.Split(strings.TrimRight(line, "\r\n"), "|")
 		if len(row) != 5 {
@@ -605,7 +652,7 @@ func TestISO1MatchesISO6392(t *testing.T) {
 		rows = append(rows, row)
 		for _, c := range row[:3] {
 			if c != "" {
-				alpha2[c] = row[2]
+				listed[c] = row
 			}
 		}
 	}
@@ -622,14 +669,16 @@ func TestISO1MatchesISO6392(t *testing.T) {
 				}
 				continue
 			}
-			own, _, _ := strings.Cut(tag.String(), "-")
-			want, listed := alpha2[own]
-			if !listed {
+			own, found := listed[tag.LanguageSubtag()]
+			if !found {
 				t.Errorf("Parse(%q) = %q, a subtag the file does not list", raw, tag)
 				continue
 			}
-			if got := tag.ISO1(); got != want {
-				t.Errorf("Parse(%q).ISO1() = %q, want %q from the file (%s)", raw, got, want, row[3])
+			if got := tag.ISO1(); got != own[2] {
+				t.Errorf("Parse(%q).ISO1() = %q, want %q from the file (%s)", raw, got, own[2], own[3])
+			}
+			if got, want := tag.ISO3(), cmp.Or(own[1], own[0]); got != want {
+				t.Errorf("Parse(%q).ISO3() = %q, want %q from the file (%s)", raw, got, want, own[3])
 			}
 		}
 	}

@@ -42,6 +42,10 @@ Only the dominant variety folds. `nob` folds onto `no` and `cmn` onto `zh`, whil
 
 `Tag.StatedScript` and `Tag.Region` report the script and region subtags the canonical form states, and the empty string when it states none. `Tag.MultiScript` reports whether CLDR writes the language in a script that varies by region, as it does for Chinese, Serbian and Kurdish.
 
+`Tag.LanguageSubtag` reports the language as the canonical form names it, before macrolanguage folding: `nb` for `nob-NO`, where `Tag.Language` is `no`. `Tag.HasKnownRegion` reports whether the tag states a region that CLDR places in the world, so it is false for `pt` and for `pt-ZZ`.
+
+`Tag.WithResolvedScript` returns the tag with the script `Tag.Script` reports written out: `en-Latn` for `en` and `zh-Hant-TW` for `zh-TW`. A stored key in that form keeps its meaning when a later CLDR release gives the language another likely script. A tag that states a script, or whose script is unknown, comes back unchanged.
+
 `Tag.ISO3` reports the ISO 639-3 code of the tag's own language subtag, before macrolanguage folding: `fra` for `fr-CA`, `nob` for `nb` and `nor` for `no`. Use it for an API that keys on three-letter codes. An ISO 639-2 collection code, such as `ber` for the Berber languages, has no ISO 639-3 code and comes back as it is. `Tag.ISO1` reports the same subtag when it has two letters, `fr` for `fr-CA` and `fra`. `Parse` writes a language that has an ISO 639-1 code in that code, so use `ISO1` for an API that keys on two-letter codes. Both are empty for the zero `Tag`, and `ISO1` is empty for a three-letter subtag, such as `cmn` or `yue`.
 
 ## Grammar

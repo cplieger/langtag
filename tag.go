@@ -237,6 +237,14 @@ func (t Tag) IsZero() bool { return t.canon == "" }
 // fragment across the code systems that name one language several ways.
 func (t Tag) Language() string { return t.macroBase }
 
+// LanguageSubtag returns the tag's own primary language subtag, before
+// macrolanguage folding: "nb" for nb-NO, where [Tag.Language] is "no". It is
+// "" for the zero Tag.
+func (t Tag) LanguageSubtag() string {
+	own, _, _ := strings.Cut(t.canon, "-")
+	return own
+}
+
 // Script returns the ISO 15924 script code. When the tag states none it is
 // CLDR's likely script for the tag's language and region, read from a table
 // generated from a pinned CLDR release, or "Zzzz" when CLDR gives none. It is
@@ -252,6 +260,24 @@ func (t Tag) StatedScript() string {
 	return t.canon[t.scriptAt : t.scriptAt+4]
 }
 
+// WithResolvedScript returns t with the script [Tag.Script] reports written
+// out: en-Latn for en, zh-Hant-TW for zh-TW. Use it for a stored key whose
+// meaning must not move when a later CLDR release gives the language another
+// likely script. A tag that states a script comes back unchanged, and so does
+// one whose script is unknown ("Zzzz") or is one [Parse] does not read.
+func (t Tag) WithResolvedScript() Tag {
+	if t.IsZero() || t.scriptAt != 0 || t.script == unknownScript {
+		return t
+	}
+	// CLDR names scripts newer than x/text's list (och is Seal), and a key
+	// stating one would not parse again.
+	if _, r := canonScript(t.script); !r.ok() {
+		return t
+	}
+	t.canon, t.scriptAt, t.regionAt = canonical(t.LanguageSubtag(), t.script, t.Region())
+	return t
+}
+
 // Region returns the region subtag the canonical form states ("BR", "419"),
 // or "" when it states none.
 func (t Tag) Region() string {
@@ -260,6 +286,12 @@ func (t Tag) Region() string {
 	}
 	return t.canon[t.regionAt:]
 }
+
+// HasKnownRegion reports whether t states a region that CLDR places in the
+// world. It is false for a tag without a region, for ZZ, CLDR's unknown region,
+// and for the user-assigned codes CLDR does not place. [Tag.CoversRegion] and
+// [TierOtherRegion] read such a tag as one that states no region.
+func (t Tag) HasKnownRegion() bool { return statesRegion(t.Region()) }
 
 // MultiScript reports whether CLDR writes the tag's language in a script
 // that varies by region: the script table holds a region row for the tag's
@@ -272,7 +304,7 @@ func (t Tag) MultiScript() bool { return t.multiScript }
 // collection code, such as ber, has no ISO 639-3 code and comes back as it is. ISO3
 // is "" for the zero Tag.
 func (t Tag) ISO3() string {
-	own, _, _ := strings.Cut(t.canon, "-")
+	own := t.LanguageSubtag()
 	if len(own) == 3 {
 		return own
 	}
@@ -284,7 +316,7 @@ func (t Tag) ISO3() string {
 // a language that has an ISO 639-1 code in that code, so ISO1 is "" for a
 // three-letter subtag, such as cmn or yue, and for the zero Tag.
 func (t Tag) ISO1() string {
-	own, _, _ := strings.Cut(t.canon, "-")
+	own := t.LanguageSubtag()
 	if len(own) == 2 {
 		return own
 	}

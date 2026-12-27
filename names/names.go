@@ -30,8 +30,7 @@ func English(t langtag.Tag) (name string, ok bool) {
 	if t.IsZero() {
 		return "", false
 	}
-	code, _, _ := strings.Cut(t.String(), "-")
-	language, ok := lookup(languages[:], code)
+	language, ok := lookup(languages[:], t.LanguageSubtag())
 	if !ok {
 		return "", false
 	}
