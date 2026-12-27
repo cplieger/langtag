@@ -27,7 +27,7 @@ Every entry carries a `Provenance` field naming where the claim can be checked a
 
 `WithFallbacks` builds a `Comparer` from your own table, and `Comparer.Prefer` binds a wanted language to it. `WithFallbacks(nil)` turns off both cross-language tiers.
 
-A malformed entry is dropped, so a mistake removes a substitution instead of allowing one you did not intend. An entry is malformed when either side is empty, both sides name one language, or its `Kind` is unset or unknown. `ValidateFallbacks` reports each dropped entry and why.
+A malformed entry is dropped, so a mistake removes a substitution instead of allowing one you did not intend. An entry is malformed when either side is empty, both sides name one language, or its `Kind` is unset or unknown. It is also malformed when a side is not the name `Tag.Language` returns, such as `nob` for `no` or `zh-Hant` for `zh`, because the entry could never match. `ValidateFallbacks` reports each dropped entry and why.
 
 When two entries claim one ordered pair at different tiers, the farther tier wins. So the order of the table cannot decide how close a pair is. `ValidateFallbacks` reports that conflict too.
 

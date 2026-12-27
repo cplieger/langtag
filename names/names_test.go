@@ -30,6 +30,8 @@ func TestEnglish(t *testing.T) {
 		// Only stated subtags are named: zh-TW resolves to Hant but states none.
 		{"zh-TW", "Chinese (Taiwan)"},
 		{"es-419", "Spanish (Latin America)"},
+		{"en-MM", "English (Myanmar [Burma])"},
+		{"ms-Arab-CC", "Malay (Arabic, Cocos [Keeling] Islands)"},
 		// A subtag CLDR en does not name is written as its code.
 		{"es-AA", "Spanish (AA)"},
 		{"sr-Qaaa", "Serbian (Qaaa)"},

@@ -4,6 +4,30 @@ Each section names one change, newest first, and what to do about it. The input 
 
 To list the steps between the version you pin and the one you are moving to, run `git diff <old tag>..<new tag> -- docs/migrating.md`.
 
+## `ParseTier` refuses a blank inside a name
+
+`ParseTier` dropped every space and tab, so it read `iden tical` as `identical`. It now drops them only around the name. It reads upper case and `same_language` as before.
+
+Steps:
+
+1. If your app takes a tier from its settings, look for a value with a blank inside it, such as `same - language`, and write it as `same-language`. `ParseTier` now returns `false` for it, so your app does what it does for any unknown value.
+
+## `ValidateFallbacks` reports an entry that can never match
+
+langtag looks an entry up by the name `Tag.Language` returns. An entry that writes a language in another way, such as `nob` for `no` or `zh-Hant` for `zh`, was accepted and never matched. `ValidateFallbacks` now reports it with the name to write, and `WithFallbacks` drops it.
+
+Steps:
+
+1. Call `ValidateFallbacks` on your own table and write each side it reports as it says.
+
+## `names.English` writes square brackets inside brackets
+
+The English name of a tag for Myanmar was "English (Myanmar (Burma))". It is now "English (Myanmar [Burma])", as Unicode's rule for nested brackets asks. The Cocos (Keeling) Islands are the only other region whose name changes.
+
+Steps:
+
+1. If you store or compare such names, store the tag instead, or write the stored names anew.
+
 ## langtag supports Linux only
 
 langtag is built and tested for Linux only, as are its maintainer's other libraries. The table generator's publisher and two tests drop the branches they kept for Windows. The public API and its results are unchanged.
