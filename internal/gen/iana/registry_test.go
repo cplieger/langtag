@@ -36,6 +36,10 @@ Preferred-Value: xxx
 Type: redundant
 Tag: sgn-DE
 %%
+Type: redundant
+Tag: sgn-JP
+Preferred-Value: jsl
+%%
 Type: grandfathered
 Tag: sgn-FR
 Preferred-Value: fsl
@@ -48,7 +52,7 @@ Preferred-Value: cmn
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := map[string]string{"US": "ase", "GB": "bfi"}; !maps.Equal(got, want) {
+	if want := map[string]string{"US": "ase", "GB": "bfi", "JP": "jsl"}; !maps.Equal(got, want) {
 		t.Errorf("SignLanguages = %v, want %v: only a redundant sgn-XX record with an alphabetic region and a Preferred-Value", got, want)
 	}
 }
