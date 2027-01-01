@@ -59,7 +59,7 @@ The generators live in a module of their own, `internal/gen`, so `go -C internal
 go generate ./...
 ```
 
-Each generator publishes its outputs as one set through [filesafe](https://github.com/cplieger/go/tree/main/core/filesafe). It validates every destination first, then writes every body to a staging file beside its destination. Only then does it commit them, one file at a time: it syncs the staged file to disk, renames it into place and syncs its directory. A refusal or a failure before the first commit leaves the tree as it was. One rename replaces a whole file, so no destination holds part of a body. When a directory sync fails, or the volume cannot promise one, the generator still publishes the whole set, then fails and names each file filesafe could not confirm survives a crash.
+Each generator publishes its outputs as one set through [filesafe](https://github.com/cplieger/go/tree/dev/core/filesafe). It validates every destination first, then writes every body to a staging file beside its destination. Only then does it commit them, one file at a time: it syncs the staged file to disk, renames it into place and syncs its directory. A refusal or a failure before the first commit leaves the tree as it was. One rename replaces a whole file, so no destination holds part of a body. When a directory sync fails, or the volume cannot promise one, the generator still publishes the whole set, then fails and names each file filesafe could not confirm survives a crash.
 
 A run that fails part way through those commits leaves the set half published. The tables are committed, so `git status` shows that state and `git checkout` undoes it. Run the generator again to republish the set.
 
