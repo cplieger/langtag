@@ -168,6 +168,14 @@ type tagScan struct {
 
 func (g *tagScan) at(i int) string { return g.raw[g.subtags[i].at:g.subtags[i].end] }
 
+// cur is the subtag at g.i, or "" behind the last one, which has no subtag's shape.
+func (g *tagScan) cur() string {
+	if g.i < g.n {
+		return g.at(g.i)
+	}
+	return ""
+}
+
 func (g *tagScan) refuse(why reason, i int) refusal {
 	return refusal{why: why, at: int(g.subtags[i].at), end: int(g.subtags[i].end)}
 }
@@ -219,7 +227,7 @@ func (g *tagScan) langtag() refusal {
 // names that primary, or an ISO 639-2 spelling of it, as its Prefix: x/text
 // would otherwise let it replace the language (en-USA read as Usarufa).
 func (g *tagScan) extlang() refusal {
-	if g.i >= g.n || !isExtlang(g.at(g.i)) {
+	if !isExtlang(g.cur()) {
 		return refusal{}
 	}
 	var eb, pb [8]byte
@@ -237,12 +245,12 @@ func (g *tagScan) extlang() refusal {
 
 // fromScript reads the optional script and region, then the rest.
 func (g *tagScan) fromScript() refusal {
-	if g.i < g.n && isScript(g.at(g.i)) {
+	if isScript(g.cur()) {
 		g.script = g.subtags[g.i]
 		g.coreEnd = int(g.subtags[g.i].end)
 		g.i++
 	}
-	if g.i < g.n && isRegion(g.at(g.i)) {
+	if isRegion(g.cur()) {
 		g.coreEnd = int(g.subtags[g.i].end)
 		g.statedRegion = true
 		g.i++
@@ -267,7 +275,7 @@ func (g *tagScan) fromVariants() refusal {
 
 // scanVariants records each variant, refusing one checkVariant refuses.
 func (g *tagScan) scanVariants() refusal {
-	for ; g.i < g.n && isVariant(g.at(g.i)); g.i++ {
+	for ; isVariant(g.cur()); g.i++ {
 		if r := g.checkVariant(g.variants[:g.nv]); !r.ok() {
 			return r
 		}
@@ -321,7 +329,7 @@ func singletonBit(c byte) uint64 {
 // repeated singleton (RFC 5646 §2.2.6 rule 3) and one with no subtags.
 func (g *tagScan) scanExtensions() refusal {
 	var seen uint64
-	for g.i < g.n && len(g.at(g.i)) == 1 {
+	for len(g.cur()) == 1 {
 		c := lowerByte(g.at(g.i)[0])
 		if c == 'x' {
 			if g.i+1 == g.n {
@@ -352,7 +360,7 @@ func (g *tagScan) scanExtension(c byte) refusal {
 	case 't':
 		r = g.scanT()
 	default:
-		for g.i < g.n && len(g.at(g.i)) >= 2 {
+		for len(g.cur()) >= 2 {
 			g.i++
 		}
 	}
@@ -361,7 +369,7 @@ func (g *tagScan) scanExtension(c byte) refusal {
 		return r
 	case g.i > singleton+1:
 		return refusal{}
-	case g.i < g.n && len(g.at(g.i)) > 1:
+	case len(g.cur()) > 1:
 		return g.refuse(reasonSubtag, g.i)
 	}
 	return g.refuse(reasonExtension, singleton)
@@ -370,7 +378,7 @@ func (g *tagScan) scanExtension(c byte) refusal {
 // scanU reads a -u- extension's attributes and keywords (RFC 6067 §2.1),
 // refusing a key with no type and a key that appears twice.
 func (g *tagScan) scanU() refusal {
-	for g.i < g.n && len(g.at(g.i)) >= 3 {
+	for len(g.cur()) >= 3 {
 		g.i++
 	}
 	return g.scanKeyed(func(s string) bool { return len(s) == 2 }, reasonKeyNoType, reasonKeyRepeated, nil)
@@ -379,7 +387,7 @@ func (g *tagScan) scanU() refusal {
 // scanT reads a -t- extension: an optional source tag, then fields (RFC
 // 6497 §2.2).
 func (g *tagScan) scanT() refusal {
-	if g.i < g.n && isLanguage(g.at(g.i)) {
+	if isLanguage(g.cur()) {
 		if r := g.scanTSource(); !r.ok() {
 			return r
 		}
@@ -393,15 +401,15 @@ func (g *tagScan) scanT() refusal {
 // themselves, apart from the outer tag's.
 func (g *tagScan) scanTSource() refusal {
 	g.i++
-	if g.i < g.n && isScript(g.at(g.i)) {
+	if isScript(g.cur()) {
 		g.i++
 	}
-	if g.i < g.n && isRegion(g.at(g.i)) {
+	if isRegion(g.cur()) {
 		g.i++
 	}
 	var variants [maxSubtags]uint8
 	nv := 0
-	for ; g.i < g.n && isVariant(g.at(g.i)); g.i++ {
+	for ; isVariant(g.cur()); g.i++ {
 		if r := g.checkVariant(variants[:nv]); !r.ok() {
 			return r
 		}
@@ -417,7 +425,7 @@ func (g *tagScan) scanTSource() refusal {
 func (g *tagScan) scanKeyed(isKey func(string) bool, empty, repeat reason, checkField func(key int) refusal) refusal {
 	var keys [maxSubtags]uint8
 	nk := 0
-	for g.i < g.n && isKey(g.at(g.i)) {
+	for isKey(g.cur()) {
 		key := g.i
 		if g.repeats(keys[:nk], key) {
 			return g.refuse(repeat, key)
@@ -425,7 +433,7 @@ func (g *tagScan) scanKeyed(isKey func(string) bool, empty, repeat reason, check
 		keys[nk] = narrow(key)
 		nk++
 		g.i++
-		for g.i < g.n && len(g.at(g.i)) >= 3 {
+		for len(g.cur()) >= 3 {
 			g.i++
 		}
 		if g.i == key+1 {

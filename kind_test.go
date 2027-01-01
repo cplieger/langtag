@@ -128,6 +128,7 @@ func TestValidateFallbacksNamesAnUnreachableSide(t *testing.T) {
 		"a script on the wanted side":          {"zh-Hant", "en", `fallback 0 ("zh-Hant" -> "en"): Want never matches: Tag.Language returns "zh" for it`},
 		"upper case on the offered side":       {"ta", "EN", `fallback 0 ("ta" -> "EN"): Have never matches: Tag.Language returns "en" for it`},
 		"no language on the offered side":      {"ta", "und", `fallback 0 ("ta" -> "und"): Have names no language`},
+		"a blank wanted side":                  {"", "sv", `fallback 0 ("" -> "sv"): both sides must name a language`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
