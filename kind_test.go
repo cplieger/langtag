@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/langtag/v3"
+	"go.escarcelle.dev/langtag"
 )
 
 // TestIntelligibleFloorAdmitsNoSharedLiteracy pins that a shared-literacy claim

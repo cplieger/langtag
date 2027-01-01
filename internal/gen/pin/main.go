@@ -21,9 +21,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/cplieger/langtag/v3/internal/cldr"
-	"github.com/cplieger/langtag/v3/internal/gen/publish"
-	"github.com/cplieger/langtag/v3/internal/gen/source"
+	"go.escarcelle.dev/langtag/internal/cldr"
+	"go.escarcelle.dev/langtag/internal/gen/publish"
+	"go.escarcelle.dev/langtag/internal/gen/source"
 )
 
 // pinFile is the file this command writes, relative to the module root.

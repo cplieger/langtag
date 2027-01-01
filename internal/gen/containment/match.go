@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/langtag/v3/internal/gen/subtag"
+	"go.escarcelle.dev/langtag/internal/gen/subtag"
 )
 
 // side is one side of a languageMatch rule rating a region difference: a

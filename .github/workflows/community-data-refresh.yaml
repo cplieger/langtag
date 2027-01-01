@@ -1,9 +1,7 @@
 # Runs the CLDR refresh, go -C internal/gen run ./refresh, on dev and uploads
-# its proposal as the community-data-refresh artifact. cplieger/ci's
-# community-data-refresh.yaml reads the newest run's artifact and opens or
-# updates the pull request from it with its own App token, so this workflow
-# holds no secret and its refresh job, with contents: read, only uploads the
-# proposal: https://github.com/cplieger/ci/blob/main/docs/workflows.md
+# its proposal as the community-data-refresh artifact. The second job puts
+# that proposal on a branch and runs nothing of it, and a pull request comes
+# from there. So the job that runs the refresh needs no right to write.
 name: Community data refresh
 
 on:
@@ -56,16 +54,19 @@ jobs:
           retention-days: 7
 
   # `needs:` must list every other job in this workflow.
-  notify:
+
+  propose:
     needs: refresh
-    if: always()
-    # notify-failure reads the run's jobs, checks out cplieger/ci for its
-    # script and files or closes the tracker issue.
     permissions:
-      actions: read
-      contents: read
+      contents: write
       issues: write
-    uses: cplieger/ci/.github/workflows/notify-failure.yaml@98257fe5172de44eadeac4d3ff61a3bbf3159f35 # v3
+    uses: escarcelle/ci/.github/workflows/propose.yaml@8e029bc03ff207ddf30dbe245699d96e550502df # v1.0.0-dev.61
     with:
-      workflow: ${{ github.workflow }}
-      run-url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      paths: |
+        internal/cldr/cldr.go
+        scripttable.go
+        regiontable.go
+        registrytable.go
+        testdata/variant-prefixes.txt
+        names/table.go
+        names/testdata/names.golden

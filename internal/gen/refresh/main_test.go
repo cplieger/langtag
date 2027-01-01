@@ -18,7 +18,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cplieger/langtag/v3/internal/cldr"
+	"go.escarcelle.dev/langtag/internal/cldr"
 )
 
 type release struct {

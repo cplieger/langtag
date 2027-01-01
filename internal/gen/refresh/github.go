@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/cplieger/langtag/v3/internal/gen/fetch"
+	"go.escarcelle.dev/langtag/internal/gen/fetch"
 )
 
 type github struct {

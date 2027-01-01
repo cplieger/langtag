@@ -28,12 +28,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/cplieger/langtag/v3"
-	"github.com/cplieger/langtag/v3/internal/cldr"
-	"github.com/cplieger/langtag/v3/internal/gen/iana"
-	"github.com/cplieger/langtag/v3/internal/gen/publish"
-	"github.com/cplieger/langtag/v3/internal/gen/source"
-	"github.com/cplieger/langtag/v3/internal/gen/subtag"
+	"go.escarcelle.dev/langtag"
+	"go.escarcelle.dev/langtag/internal/cldr"
+	"go.escarcelle.dev/langtag/internal/gen/iana"
+	"go.escarcelle.dev/langtag/internal/gen/publish"
+	"go.escarcelle.dev/langtag/internal/gen/source"
+	"go.escarcelle.dev/langtag/internal/gen/subtag"
 )
 
 const tableFile = "names/table.go"

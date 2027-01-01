@@ -1,8 +1,8 @@
 # langtag
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/cplieger/langtag/v3.svg)](https://pkg.go.dev/github.com/cplieger/langtag/v3) [![Go version](https://img.shields.io/github/go-mod/go-version/cplieger/langtag)](https://github.com/cplieger/langtag/blob/main/go.mod) [![Mutation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/langtag/badges/mutation.json)](https://github.com/cplieger/langtag/issues?q=label%3Agremlins-tracker)
+[![Go Reference](https://pkg.go.dev/badge/go.escarcelle.dev/langtag.svg)](https://pkg.go.dev/go.escarcelle.dev/langtag) [![Go version](https://img.shields.io/github/go-mod/go-version/escarcelle/langtag)](https://github.com/escarcelle/langtag/blob/dev/go.mod) [![Mutation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/escarcelle/langtag/badges/mutation.json)](https://github.com/escarcelle/langtag/issues?q=is%3Aissue+%22Changes+that+no+test+notices%22)
 
-This README may describe changes that are not released yet. For the newest stable release, follow the [README on the `main` branch](https://github.com/cplieger/langtag/blob/main/README.md).
+This README may describe changes that are not released yet. For the newest stable release, follow the [README on the `main` branch](https://github.com/escarcelle/langtag/blob/main/README.md).
 
 langtag matches a viewer's language choice to subtitle and audio tracks tagged in ISO 639 or BCP 47, and grades how close each substitute is.
 
@@ -24,7 +24,7 @@ Consider the [`x/text/language` Matcher](https://pkg.go.dev/golang.org/x/text/la
 ## Install
 
 ```sh
-go get github.com/cplieger/langtag/v3@latest
+go get go.escarcelle.dev/langtag@latest
 ```
 
 ## Usage
@@ -35,7 +35,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/cplieger/langtag/v3"
+	"go.escarcelle.dev/langtag"
 )
 
 type subtitle struct {
@@ -68,7 +68,7 @@ func main() {
 
 `Best` returns every candidate at the closest tier, in input order, so your own ranking, such as codec or a forced flag, picks among them. For a ranked list of choices, build one `Preference` per choice and call `Best` for each in turn.
 
-The [package examples](https://pkg.go.dev/github.com/cplieger/langtag/v3#pkg-examples) show `Compare`, `Match`, `Reason` and `WithFallbacks`, and `go test` keeps them true.
+The [package examples](https://pkg.go.dev/go.escarcelle.dev/langtag#pkg-examples) show `Compare`, `Match`, `Reason` and `WithFallbacks`, and `go test` keeps them true.
 
 ## API
 
@@ -80,7 +80,7 @@ The [package examples](https://pkg.go.dev/github.com/cplieger/langtag/v3#pkg-exa
 - `Fallbacks` and `CloseScripts` return copies of the shipped tables. `WithFallbacks` replaces the table between languages, `ValidateFallbacks` names the entries it drops, and `Default` returns the built-in `Comparer`.
 - `Fallback`, `CloseScript` and `Kind` are the table types.
 
-`Best` is a generic method, which is why langtag needs Go 1.27. A generic method cannot appear in an interface, so to abstract over selection, wrap it in a non-generic method. A `Comparer` is immutable and safe for concurrent use. The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/cplieger/langtag/v3).
+`Best` is a generic method, which is why langtag needs Go 1.27. A generic method cannot appear in an interface, so to abstract over selection, wrap it in a non-generic method. A `Comparer` is immutable and safe for concurrent use. The full reference is on [pkg.go.dev](https://pkg.go.dev/go.escarcelle.dev/langtag).
 
 ## Tiers
 

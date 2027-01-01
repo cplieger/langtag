@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/langtag/v3"
-	"github.com/cplieger/langtag/v3/internal/cldr"
+	"go.escarcelle.dev/langtag"
+	"go.escarcelle.dev/langtag/internal/cldr"
 	"golang.org/x/text/language"
 )
 

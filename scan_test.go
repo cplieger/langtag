@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/langtag/v3/internal/cldr"
+	"go.escarcelle.dev/langtag/internal/cldr"
 	"golang.org/x/text/language"
 )
 
@@ -214,7 +214,7 @@ func checkParse(t *testing.T, raw, want string) {
 // The longest core the grammar builds is lang-extlang-Region (3+1+3+1+3), and
 // an irregular grandfathered tag passes whole, i-enochian being the longest.
 //
-// [Parsing language tags]: https://github.com/cplieger/langtag/blob/main/docs/parsing.md
+// [Parsing language tags]: https://github.com/escarcelle/langtag/blob/main/docs/parsing.md
 func TestPretokenizeCoreFitsItsBound(t *testing.T) {
 	t.Parallel()
 	const bound = 11

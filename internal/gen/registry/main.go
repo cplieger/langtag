@@ -22,10 +22,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/langtag/v3/internal/cldr"
-	"github.com/cplieger/langtag/v3/internal/gen/iana"
-	"github.com/cplieger/langtag/v3/internal/gen/publish"
-	"github.com/cplieger/langtag/v3/internal/gen/source"
+	"go.escarcelle.dev/langtag/internal/cldr"
+	"go.escarcelle.dev/langtag/internal/gen/iana"
+	"go.escarcelle.dev/langtag/internal/gen/publish"
+	"go.escarcelle.dev/langtag/internal/gen/source"
 	"golang.org/x/text/language"
 )
 
