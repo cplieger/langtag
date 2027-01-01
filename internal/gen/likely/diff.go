@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/langtag/v3/internal/multiscript"
+	"go.escarcelle.dev/langtag/internal/multiscript"
 )
 
 // writeDiff writes to w a Markdown report of how the script table moves from

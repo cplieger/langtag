@@ -3,7 +3,7 @@ package langtag_test
 import (
 	"fmt"
 
-	"github.com/cplieger/langtag/v3"
+	"go.escarcelle.dev/langtag"
 )
 
 // One language spelled two ways is one language.

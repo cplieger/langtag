@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/cplieger/langtag/v3"
+	"go.escarcelle.dev/langtag"
 )
 
 // Compare is benchmarked apart from Parse, which costs one to two orders of

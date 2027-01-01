@@ -4,6 +4,13 @@ Each section names one change, newest first, and what to do about it. The input 
 
 To list the steps between the version you pin and the one you are moving to, run `git diff <old tag>..<new tag> -- docs/migrating.md`.
 
+## The module has a new name
+
+langtag has moved to the organisation escarcelle, and its module is `go.escarcelle.dev/langtag` now. Its versions begin again at v1.0.0, so no `/v3` stands behind the name. The list of names is `go.escarcelle.dev/langtag/names`.
+
+- **Replace `github.com/cplieger/langtag/v3` with `go.escarcelle.dev/langtag`** in every import, run `go get go.escarcelle.dev/langtag@latest` and then `go mod tidy`. From the newest version under the old name, nothing else in your code changes. From an older one, follow the sections below as well.
+- **Change all imports of one program at once.** To Go the two names are two modules, so a value of one has another type than a value of the other.
+
 ## `Parse` reads 16 more languages and 13 more scripts
 
 `Parse` refused 16 languages and 13 scripts that entered IANA's registry after `x/text`'s copy of it was made. It now reads them:

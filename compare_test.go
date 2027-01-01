@@ -3,7 +3,7 @@ package langtag_test
 import (
 	"testing"
 
-	"github.com/cplieger/langtag/v3"
+	"go.escarcelle.dev/langtag"
 )
 
 func TestCompare(t *testing.T) {

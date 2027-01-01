@@ -5,7 +5,7 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/cplieger/langtag/v3"
+	"go.escarcelle.dev/langtag"
 )
 
 // This file pins the charset boundary: RFC 5646 §2.1 makes every subtag ASCII

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/langtag/v3"
-	"github.com/cplieger/langtag/v3/internal/cldr"
+	"go.escarcelle.dev/langtag"
+	"go.escarcelle.dev/langtag/internal/cldr"
 )
 
 func TestEnglish(t *testing.T) {
@@ -309,7 +309,7 @@ func TestNoInitWork(t *testing.T) {
 	}
 }
 
-const namesPath = "github.com/cplieger/langtag/v3/names"
+const namesPath = "go.escarcelle.dev/langtag/names"
 
 // goDirective returns the go line's version from the go.mod at path.
 func goDirective(t *testing.T, path string) string {

@@ -23,10 +23,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/langtag/v3/internal/cldr"
-	"github.com/cplieger/langtag/v3/internal/gen/publish"
-	"github.com/cplieger/langtag/v3/internal/gen/source"
-	"github.com/cplieger/langtag/v3/internal/gen/subtag"
+	"go.escarcelle.dev/langtag/internal/cldr"
+	"go.escarcelle.dev/langtag/internal/gen/publish"
+	"go.escarcelle.dev/langtag/internal/gen/source"
+	"go.escarcelle.dev/langtag/internal/gen/subtag"
 )
 
 const (

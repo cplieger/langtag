@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/langtag/v3/internal/cldr"
-	"github.com/cplieger/langtag/v3/internal/gen/iana"
-	"github.com/cplieger/langtag/v3/internal/gen/source"
+	"go.escarcelle.dev/langtag/internal/cldr"
+	"go.escarcelle.dev/langtag/internal/gen/iana"
+	"go.escarcelle.dev/langtag/internal/gen/source"
 )
 
 // irregular17 and regular9 are RFC 5646 §2.1's two grandfathered lists.

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/langtag/v3/internal/multiscript"
+	"go.escarcelle.dev/langtag/internal/multiscript"
 )
 
 // regionLanguages returns, sorted, the languages keying a region row.

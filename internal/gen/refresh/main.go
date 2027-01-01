@@ -9,7 +9,7 @@
 // published registry and every generated file's header names them too; when a generated file does
 // not, an earlier regeneration stopped half way and this command finishes
 // it. Otherwise it prints every path it changed. With -out it also writes
-// the proposal cplieger/ci's community data refresh opens a pull request
+// the proposal a pull request is opened
 // from: proposal.json listing the changed paths (none at the pin), their
 // content under files/, and the pull request's title and body.md. It fails
 // when cldr-json has not published the CLDR release yet. GITHUB_TOKEN, when
@@ -32,9 +32,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/langtag/v3/internal/cldr"
-	"github.com/cplieger/langtag/v3/internal/gen/iana"
-	"github.com/cplieger/langtag/v3/internal/gen/source"
+	"go.escarcelle.dev/langtag/internal/cldr"
+	"go.escarcelle.dev/langtag/internal/gen/iana"
+	"go.escarcelle.dev/langtag/internal/gen/source"
 )
 
 func main() {
@@ -409,8 +409,8 @@ func body(m change, report string) string {
 	return head + report + tail
 }
 
-// write writes dir in the proposal format of cplieger/ci's
-// docs/workflows.md, with the title and body only when something changed.
+// write writes dir in the format that escarcelle/ci's
+// configs/propose.sh reads, with the title and body only when something changed.
 func (p proposal) write(dir string) error {
 	for _, path := range p.changed {
 		dest := filepath.Join(dir, "files", filepath.FromSlash(path))

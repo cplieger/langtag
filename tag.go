@@ -4,7 +4,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/cplieger/langtag/v3/internal/multiscript"
+	"go.escarcelle.dev/langtag/internal/multiscript"
 	"golang.org/x/text/language"
 )
 

@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/langtag/v3"
+	"go.escarcelle.dev/langtag"
 )
 
 // entry is one table row: a subtag and its English name.

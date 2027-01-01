@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cplieger/langtag/v3/internal/cldr"
+	"go.escarcelle.dev/langtag/internal/cldr"
 )
 
 func fixture(t *testing.T, name string) []byte {

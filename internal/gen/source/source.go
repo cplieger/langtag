@@ -5,8 +5,8 @@ package source
 import (
 	"context"
 
-	"github.com/cplieger/langtag/v3/internal/cldr"
-	"github.com/cplieger/langtag/v3/internal/gen/fetch"
+	"go.escarcelle.dev/langtag/internal/cldr"
+	"go.escarcelle.dev/langtag/internal/gen/fetch"
 )
 
 // Root is langtag's module root from this module's directory, where

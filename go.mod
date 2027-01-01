@@ -1,4 +1,4 @@
-module github.com/cplieger/langtag/v3
+module go.escarcelle.dev/langtag
 
 go 1.27.5
 
