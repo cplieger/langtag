@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// TestEveryFilePinned checks each input has its own name, room to be downloaded and a SHA-256
-// in cldr.go, and that the pin holds one release.
+// TestEveryFilePinned checks each input has its own name, a limit of at least 1 MiB and a
+// SHA-256 in cldr.go, and that the pin holds one release.
 func TestEveryFilePinned(t *testing.T) {
 	t.Parallel()
 	hexSum := regexp.MustCompile(`^[0-9a-f]{64}$`)

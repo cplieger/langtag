@@ -168,7 +168,8 @@ type tagScan struct {
 
 func (g *tagScan) at(i int) string { return g.raw[g.subtags[i].at:g.subtags[i].end] }
 
-// cur is the subtag at g.i, or "" behind the last one, which has no subtag's shape.
+// cur is the subtag at g.i, or "" when none is left. Every check of a shape has to refuse "",
+// which allAlpha and allDigits by themselves accept.
 func (g *tagScan) cur() string {
 	if g.i < g.n {
 		return g.at(g.i)
