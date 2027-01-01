@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// TestEveryFilePinned checks each input has its own name and a SHA-256 in
-// cldr.go, and that the pin holds one release.
+// TestEveryFilePinned checks each input has its own name, a limit of at least 1 MiB and a
+// SHA-256 in cldr.go, and that the pin holds one release.
 func TestEveryFilePinned(t *testing.T) {
 	t.Parallel()
 	hexSum := regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -19,6 +19,9 @@ func TestEveryFilePinned(t *testing.T) {
 			t.Errorf("two files are named %s", f.Name())
 		}
 		seen[f.Name()] = true
+		if f.limit < 1<<20 {
+			t.Errorf("%s may have %d bytes, want at least 1 MiB", f.Name(), f.limit)
+		}
 		if !hexSum.MatchString(f.SHA256()) {
 			t.Errorf("%s is pinned to %q, want a SHA-256", f.Name(), f.SHA256())
 		}
