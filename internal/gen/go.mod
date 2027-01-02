@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/cplieger/go/core v1.0.0-dev.26
-	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.56
+	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.57
 	go.escarcelle.dev/langtag v0.0.0-00010101000000-000000000000
 	golang.org/x/text v0.45.0
 )
