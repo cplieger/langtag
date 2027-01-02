@@ -34,6 +34,15 @@ func TestEveryFilePinned(t *testing.T) {
 	}
 }
 
+func TestVersioned(t *testing.T) {
+	t.Parallel()
+	for f, want := range map[File]bool{LikelySubtags: true, Languages: true, ISO6392: false, Registry: false} {
+		if got := f.Versioned(); got != want {
+			t.Errorf("%s moves with the CLDR release: %v, want %v", f.Base(), got, want)
+		}
+	}
+}
+
 func TestCheckRefusesUnpinned(t *testing.T) {
 	t.Parallel()
 	err := Check(LanguageInfo, []byte("<supplementalData/>"))

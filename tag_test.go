@@ -283,6 +283,7 @@ var parseSeeds = []string{
 	"en-t-ja-m0-ungegn", "en-t-en-h0-hybrid-m0-ungegn", "en-t-zz",
 	"und-Cyrl-t-und-latn-m0-ungegn-2007", "sgn-Latn-US", "en-t-ja-m0", "en-x", "en-x-",
 	"en-x-abcdefghi", "\u00a0en", "en\u3000", privateUsePadded(255), privateUsePadded(256),
+	"x" + strings.Repeat("-a", 127), "en-x" + strings.Repeat("-a", 125),
 
 	// Scripts x/text's compact core cannot hold losslessly, with and
 	// without an identity alias, and the one script CLDR replaces.
